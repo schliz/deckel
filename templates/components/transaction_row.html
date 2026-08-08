@@ -22,7 +22,7 @@
         {{if and (not $tx.CancelledAt) (ne $tx.Type "cancellation") (withinMinutes $tx.CreatedAt $cancelMin) $tx.CreatedByUserID}}
             {{if eq (derefInt64 $tx.CreatedByUserID) $currentUserID}}
             <button class="btn btn-error btn-xs"
-                hx-get="/transactions/{{$tx.ID}}/cancel"
+                hx-get="/transactions/{{$tx.ID}}/cancel?page={{index . "Page"}}"
                 hx-target="#modal">
                 Stornieren
             </button>

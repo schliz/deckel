@@ -14,7 +14,7 @@
         </thead>
         <tbody>
             {{range .Transactions}}
-            {{template "admin-transaction-row" (map "Tx" . "CancellationMinutes" $.Settings.CancellationMinutes "CSRFToken" $.CSRFToken)}}
+            {{template "admin-transaction-row" (map "Tx" . "CancellationMinutes" $.Settings.CancellationMinutes "CSRFToken" $.CSRFToken "Page" $.Page)}}
             {{end}}
         </tbody>
     </table>

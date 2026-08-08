@@ -83,6 +83,8 @@ Hier sind die Anwendungsfälle, die diese Software implementiert, niedergeschrie
 - [ ] Anonymisierte Transaktion anzeigen: Ein Admin öffnet die Transaktionsverwaltung. Bei anonymisierten Transaktionen steht statt Name und E-Mail des Benutzers das Abzeichen "Anonymisiert"; Betrag, Artikel, Menge und Datum bleiben unverändert sichtbar.
 - [ ] Transaktionen eines Benutzers ansehen: Ein Admin klickt in der Benutzerliste auf "Buchungen" bei einem Benutzer. Er sieht dessen Transaktionen paginiert mit Datum, Beschreibung, Betrag, Typ, Status und Storno-Aktion.
 - [ ] Anfangsbestand nach Anonymisierung: Ein Admin öffnet die Transaktionsansicht eines Benutzers mit anonymisierten Buchungen. Auf der letzten Seite erscheint eine Zeile "Anfangsbestand" mit dem übertragenen Saldo; ohne anonymisierte Buchungen fehlt die Zeile.
+- [ ] Storno in der Benutzeransicht: Ein Admin storniert eine Transaktion in der Transaktionsansicht eines Benutzers. Die Liste bleibt auf derselben Seite und das im Kopf angezeigte Guthaben des Benutzers wird sofort aktualisiert.
+- [ ] Ungültige Seitenzahl: Ein Benutzer oder Admin ruft eine Transaktionsliste mit einer Seitenzahl jenseits der letzten Seite auf. Es wird die letzte Seite mit ihren Transaktionen angezeigt, keine leere Liste.
 
 ## Admin: Statistiken
 

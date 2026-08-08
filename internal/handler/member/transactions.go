@@ -52,6 +52,7 @@ func (h *Handler) CustomTransactionModal(w http.ResponseWriter, r *http.Request)
 type CancelModalData struct {
 	Transaction *model.Transaction
 	CSRFToken   string
+	PostURL     string
 }
 
 // CancelModal renders the cancel confirmation modal for a given transaction.
@@ -107,9 +108,11 @@ func (h *Handler) CancelModal(w http.ResponseWriter, r *http.Request) error {
 		return &handler.ValidationError{Message: "Stornierungsfenster abgelaufen"}
 	}
 
+	// The page travels along so the refreshed list stays where the user was.
 	data := CancelModalData{
 		Transaction: txn,
 		CSRFToken:   middleware.CSRFTokenFromContext(ctx),
+		PostURL:     fmt.Sprintf("/transactions/%d/cancel?page=%d", id, handler.PageParam(r)),
 	}
 
 	h.Renderer.Fragment(w, r, "cancel-modal", data)
@@ -330,22 +333,12 @@ func (h *Handler) CancelTransaction(w http.ResponseWriter, r *http.Request) erro
 	})
 
 	// Re-render the transaction list for the current page.
-	page := 1
-	if p := r.URL.Query().Get("page"); p != "" {
-		if parsed, err := strconv.Atoi(p); err == nil && parsed > 0 {
-			page = parsed
-		}
-	}
-	limit := settings.PaginationSize
-	offset := (page - 1) * limit
-
-	txns, totalTxns, err := store.ListTransactionsByUser(ctx, db, user.ID, limit, offset)
+	txns, paging, err := handler.ListPage(settings.PaginationSize, handler.PageParam(r),
+		func(limit, offset int) ([]model.Transaction, int, error) {
+			return store.ListTransactionsByUser(ctx, db, user.ID, limit, offset)
+		})
 	if err != nil {
 		return fmt.Errorf("cancel transaction: list transactions: %w", err)
-	}
-	totalPages := 0
-	if totalTxns > 0 {
-		totalPages = (totalTxns + limit - 1) / limit
 	}
 
 	// Fetch the synthetic "Anfangsbestand" (initial balance) carried over
@@ -354,7 +347,6 @@ func (h *Handler) CancelTransaction(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return fmt.Errorf("cancel transaction: get balance carryover: %w", err)
 	}
-	showCarryover := carryover != 0 && (totalPages == 0 || page >= totalPages)
 
 	h.Renderer.AppendOOB(w, "transaction-list", TransactionHistoryData{
 		User:                user,
@@ -363,10 +355,10 @@ func (h *Handler) CancelTransaction(w http.ResponseWriter, r *http.Request) erro
 		CSRFToken:           middleware.CSRFTokenFromContext(ctx),
 		ActivePage:          "transactions",
 		CancellationMinutes: settings.CancellationMinutes,
-		Page:                page,
-		TotalPages:          totalPages,
+		Page:                paging.Page,
+		TotalPages:          paging.TotalPages,
 		BalanceCarryover:    carryover,
-		ShowCarryover:       showCarryover,
+		ShowCarryover:       paging.ShowCarryover(carryover),
 	})
 
 	// Close modal.

@@ -15,7 +15,7 @@
             {{$csrf := .CSRFToken}}
             {{$currentUserID := .User.ID}}
             {{range .Transactions}}
-            {{template "transaction-row" (map "Tx" . "CancellationMinutes" $cancelMin "CSRFToken" $csrf "CurrentUserID" $currentUserID)}}
+            {{template "transaction-row" (map "Tx" . "CancellationMinutes" $cancelMin "CSRFToken" $csrf "CurrentUserID" $currentUserID "Page" $.Page)}}
             {{end}}
             {{if .ShowCarryover}}
             <tr>
