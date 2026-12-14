@@ -1,0 +1,48 @@
+# oauth2-proxy alpha configuration for the e2e stack (docker-compose.test.yml).
+# Test-only values; never use these secrets outside the test stack.
+upstreamConfig:
+  upstreams:
+    - id: deckel
+      path: /
+      uri: http://localhost:8080
+
+providers:
+  - id: keycloak
+    provider: keycloak-oidc
+    clientID: deckel
+    clientSecret: test-client-secret
+    backendLogoutURL: http://localhost:8181/realms/deckel-test/protocol/openid-connect/logout?id_token_hint={id_token}
+    oidcConfig:
+      issuerURL: http://localhost:8181/realms/deckel-test
+      emailClaim: email
+      groupsClaim: groups
+
+server:
+  bindAddress: 0.0.0.0:4181
+
+injectRequestHeaders:
+  - name: X-Proxy-Auth
+    values:
+      - secretSource:
+          # Raw value from the container environment (see docker-compose.test.yml).
+          fromEnv: PROXY_TRUSTED_SECRET
+  - name: X-Forwarded-User
+    values:
+      - claimSource:
+          claim: user
+  - name: X-Forwarded-Email
+    values:
+      - claimSource:
+          claim: email
+  - name: X-Forwarded-Groups
+    values:
+      - claimSource:
+          claim: groups
+  - name: X-Forwarded-Preferred-Username
+    values:
+      - claimSource:
+          claim: preferred_username
+  - name: X-Forwarded-Access-Token
+    values:
+      - claimSource:
+          claim: access_token

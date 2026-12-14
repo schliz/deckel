@@ -1,15 +1,16 @@
 # Stage 1: Build CSS with Tailwind + DaisyUI
-FROM node:22-alpine AS tailwind
+FROM node:24-alpine AS tailwind
 WORKDIR /src
 COPY package.json package-lock.json* ./
 RUN npm ci
 COPY static/css/input.css ./static/css/input.css
+COPY static/js/ ./static/js/
 COPY templates/ ./templates/
 COPY internal/ ./internal/
 RUN npx @tailwindcss/cli -i static/css/input.css -o static/css/styles.css --minify
 
 # Stage 2: Build Go binary
-FROM golang:1.25-alpine AS builder
+FROM golang:1.27-alpine AS builder
 ARG TARGETARCH
 # Defaults produce a stripped release build; for a coverage-instrumented build
 # override with --build-arg GO_LDFLAGS="" --build-arg GO_COVER=-cover
@@ -22,13 +23,12 @@ COPY . .
 COPY --from=tailwind /src/static/css/styles.css ./static/css/styles.css
 RUN CGO_ENABLED=0 GOARCH=${TARGETARCH} go build -ldflags="${GO_LDFLAGS}" ${GO_COVER} -o /bin/deckel ./cmd/server
 
-# Stage 3: Minimal runtime
-FROM alpine:3.22
-RUN apk add --no-cache ca-certificates tzdata
-COPY --from=builder /bin/deckel /usr/local/bin/deckel
-COPY --from=builder /src/static/ /app/static/
-COPY --from=builder /src/templates/ /app/templates/
-COPY --from=builder /src/migrations/ /app/migrations/
-WORKDIR /app
+# Stage 3: Minimal runtime. Templates, static assets and migrations are
+# embedded in the binary, so the image holds nothing but the binary and runs
+# as the distroless "nonroot" user (65532) on a read-only filesystem.
+# The container healthcheck uses the binary's own "healthcheck" subcommand.
+FROM gcr.io/distroless/static-debian13:nonroot
+COPY --from=builder /bin/deckel /deckel
+USER nonroot:nonroot
 EXPOSE 8080
-ENTRYPOINT ["deckel"]
+ENTRYPOINT ["/deckel"]
