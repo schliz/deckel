@@ -16,6 +16,7 @@ func Recovery() Middleware {
 					stack := debug.Stack()
 					slog.Error("panic recovered",
 						"error", err,
+						"request_id", RequestIDFromContext(r.Context()),
 						"method", r.Method,
 						"path", r.URL.Path,
 						"stack", string(stack),

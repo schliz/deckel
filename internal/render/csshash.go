@@ -1,54 +1,94 @@
 package render
 
 import (
+	"bytes"
 	"crypto/sha256"
+	"encoding/hex"
+	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
+	"io/fs"
+	"net/http"
 	"strings"
+	"sync"
+	"time"
 )
 
-// CSSHashedPath computes a SHA-256 content hash of the given CSS file and
-// creates a hard link with the hash embedded in the filename. Returns the
-// URL path (e.g., "/static/css/styles.a3f8b2c1.css") for use in templates.
-// If the source file does not exist, it returns the unhashed path as fallback.
-func CSSHashedPath(staticDir, cssFile string) (string, error) {
-	srcPath := filepath.Join(staticDir, "css", cssFile)
+var zeroTime time.Time
 
-	data, err := os.ReadFile(srcPath)
+// CSSAsset serves a stylesheet under a content-hashed URL from memory, so
+// nothing is ever written to disk at runtime. In dev mode the file is re-read
+// on every call so rebuilt CSS shows up without a restart.
+type CSSAsset struct {
+	fsys fs.FS
+	name string // e.g. "css/styles.css", relative to fsys
+	dev  bool
+
+	mu  sync.Mutex
+	cur *cssVersion
+}
+
+type cssVersion struct {
+	hashedPath string // URL path, e.g. /static/css/styles.<hash>.css; unhashed fallback if missing
+	content    []byte // nil if the source file does not exist
+}
+
+// NewCSSAsset loads the stylesheet at name (e.g. "css/styles.css") from the
+// static file system. A missing file is not an error: the unhashed path is
+// reported and nothing is served from memory.
+func NewCSSAsset(staticFS fs.FS, name string, dev bool) (*CSSAsset, error) {
+	a := &CSSAsset{fsys: staticFS, name: name, dev: dev}
+	if _, err := a.load(); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+func (a *CSSAsset) load() (*cssVersion, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.cur != nil && !a.dev {
+		return a.cur, nil
+	}
+	data, err := fs.ReadFile(a.fsys, a.name)
 	if err != nil {
-		if os.IsNotExist(err) {
-			// Fallback: return unhashed path (e.g., dev mode without built CSS).
-			return "/static/css/" + cssFile, nil
+		if errors.Is(err, fs.ErrNotExist) {
+			a.cur = &cssVersion{hashedPath: "/static/" + a.name}
+			return a.cur, nil
 		}
-		return "", fmt.Errorf("reading CSS file %s: %w", srcPath, err)
+		return nil, fmt.Errorf("reading CSS file %s: %w", a.name, err)
 	}
-
-	hash := sha256.Sum256(data)
-	hashStr := fmt.Sprintf("%x", hash[:8]) // 16 hex chars, enough for uniqueness
-
-	ext := filepath.Ext(cssFile)
-	base := strings.TrimSuffix(cssFile, ext)
-	hashedName := fmt.Sprintf("%s.%s%s", base, hashStr, ext)
-	hashedPath := filepath.Join(staticDir, "css", hashedName)
-
-	// Remove old hashed files matching the pattern styles.*.css.
-	matches, _ := filepath.Glob(filepath.Join(staticDir, "css", base+".*.css"))
-	for _, m := range matches {
-		if m != srcPath && m != hashedPath {
-			os.Remove(m)
-		}
+	sum := sha256.Sum256(data)
+	hash := hex.EncodeToString(sum[:8])
+	dot := strings.LastIndex(a.name, ".")
+	a.cur = &cssVersion{
+		hashedPath: "/static/" + a.name[:dot] + "." + hash + a.name[dot:],
+		content:    data,
 	}
+	return a.cur, nil
+}
 
-	// Create hard link (or copy) for the hashed filename.
-	if _, err := os.Stat(hashedPath); os.IsNotExist(err) {
-		if err := os.Link(srcPath, hashedPath); err != nil {
-			// Fallback: copy the file if hard link fails.
-			if err := os.WriteFile(hashedPath, data, 0644); err != nil {
-				return "", fmt.Errorf("creating hashed CSS file: %w", err)
-			}
-		}
+// Path returns the URL path templates should link to.
+func (a *CSSAsset) Path() string {
+	v, err := a.load()
+	if err != nil {
+		return "/static/" + a.name
 	}
+	return v.hashedPath
+}
 
-	return "/static/css/" + hashedName, nil
+// ServeIfHashed serves the in-memory stylesheet when the request is for the
+// current hashed URL and reports whether it handled the request.
+func (a *CSSAsset) ServeIfHashed(w http.ResponseWriter, r *http.Request) bool {
+	v, err := a.load()
+	if err != nil || v.content == nil || r.URL.Path != v.hashedPath {
+		return false
+	}
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	if a.dev {
+		w.Header().Set("Cache-Control", "no-cache")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	}
+	http.ServeContent(w, r, "", zeroTime, bytes.NewReader(v.content))
+	return true
 }

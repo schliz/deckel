@@ -11,15 +11,15 @@ import (
 // FuncMap returns template helper functions for formatting money, dates, etc.
 func FuncMap() template.FuncMap {
 	return template.FuncMap{
-		"formatCents": formatCents,
-		"formatTime":  formatTime,
-		"formatDate":  formatDate,
-		"abs":         absInt64,
-		"neg":         negInt64,
-		"seq":         seq,
-		"add":         addInt,
-		"sub":         subInt,
-		"map":         makeMap,
+		"formatCents":   formatCents,
+		"formatTime":    formatTime,
+		"formatDate":    formatDate,
+		"abs":           absInt64,
+		"neg":           negInt64,
+		"seq":           seq,
+		"add":           addInt,
+		"sub":           subInt,
+		"map":           makeMap,
 		"withinMinutes": withinMinutes,
 		"centsToEuros":  centsToEuros,
 		"trimPrefix":    strings.TrimPrefix,
@@ -31,8 +31,9 @@ func FuncMap() template.FuncMap {
 	}
 }
 
-// formatCents converts an int64 amount in cents to German locale currency format.
-// e.g., 150 → "1,50 EUR", 1234 → "12,34 EUR", -250 → "-2,50 EUR"
+// formatCents converts an int64 amount in cents to German locale currency format
+// with a non-breaking space (U+00A0) before the euro sign.
+// e.g., 150 → "1,50 €", 1234 → "12,34 €", -250 → "-2,50 €"
 func formatCents(cents int64) string {
 	negative := cents < 0
 	if negative {
@@ -44,7 +45,7 @@ func formatCents(cents int64) string {
 	if negative {
 		prefix = "-"
 	}
-	return fmt.Sprintf("%s%d,%02d EUR", prefix, euros, remainder)
+	return fmt.Sprintf("%s%d,%02d\u00a0€", prefix, euros, remainder)
 }
 
 // formatTime formats a time.Time as "DD.MM.YYYY HH:MM" (German locale).
@@ -93,7 +94,7 @@ func withinMinutes(t time.Time, minutes int) bool {
 }
 
 // centsToEuros converts cents (int64) to a euro string for form input values.
-// e.g., 150 → "1.50", 1234 → "12.34"
+// e.g., 150 → "1,50", 1234 → "12,34"
 func centsToEuros(cents int64) string {
 	negative := cents < 0
 	if negative {

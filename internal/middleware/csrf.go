@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"log/slog"
 	"net/http"
@@ -37,7 +38,7 @@ func CSRF(secret []byte) Middleware {
 			switch r.Method {
 			case http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch:
 				headerToken := r.Header.Get("X-CSRF-Token")
-				if headerToken == "" || headerToken != token {
+				if headerToken == "" || subtle.ConstantTimeCompare([]byte(headerToken), []byte(token)) != 1 {
 					slog.Warn("CSRF token mismatch",
 						"method", r.Method,
 						"path", r.URL.Path,

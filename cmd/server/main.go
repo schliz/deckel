@@ -4,8 +4,10 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
-	"log"
+	"errors"
+	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -15,6 +17,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "github.com/jackc/pgx/v5/stdlib"
 	"github.com/pressly/goose/v3"
+
+	"github.com/schliz/deckel"
 	"github.com/schliz/deckel/internal/config"
 	"github.com/schliz/deckel/internal/handler"
 	"github.com/schliz/deckel/internal/handler/admin"
@@ -28,41 +32,60 @@ import (
 )
 
 func main() {
-	cfg, err := config.Load()
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		os.Exit(healthcheck())
+	}
+	if err := run(); err != nil {
+		slog.Error("fatal", "error", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	cfg, err := config.Load(os.Getenv)
 	if err != nil {
-		log.Fatalf("Failed to load config: %v", err)
+		return fmt.Errorf("load config: %w", err)
+	}
+	if cfg.ProxySecretOptedOut() {
+		slog.Warn("DECKEL_TRUSTED_PROXY_SECRET is not set: forwarded identity headers are trusted from any client that can reach this server. Only acceptable in development.")
 	}
 
-	// Create database connection pool.
 	dbpool, err := pgxpool.New(context.Background(), cfg.DatabaseURL)
 	if err != nil {
-		log.Fatalf("Failed to create database pool: %v", err)
+		return fmt.Errorf("create database pool: %w", err)
 	}
 	defer dbpool.Close()
 
-	// Run database migrations.
 	if err := runMigrations(cfg.DatabaseURL); err != nil {
-		log.Fatalf("Failed to run migrations: %v", err)
+		return fmt.Errorf("run migrations: %w", err)
 	}
 
-	// Initialize store, renderer, and handler.
 	s := store.New(dbpool)
 
-	// Compute content-hashed CSS filename for cache busting.
-	cssPath, err := render.CSSHashedPath(cfg.StaticDir, "styles.css")
-	if err != nil {
-		log.Fatalf("Failed to hash CSS: %v", err)
+	// Embedded assets by default; explicit directories enable hot reload.
+	templateFS, staticFS := deckel.Templates(), deckel.Static()
+	if cfg.TemplateDir != "" {
+		templateFS = os.DirFS(cfg.TemplateDir)
 	}
-	log.Printf("Serving CSS as %s", cssPath)
+	if cfg.StaticDir != "" {
+		staticFS = os.DirFS(cfg.StaticDir)
+	}
+
+	// Content-hashed CSS URL for cache busting, served from memory.
+	css, err := render.NewCSSAsset(staticFS, "css/styles.css", cfg.DevMode)
+	if err != nil {
+		return fmt.Errorf("load CSS: %w", err)
+	}
+	slog.Info("serving CSS", "path", css.Path())
 
 	funcMap := render.FuncMap()
-	funcMap["cssFile"] = func() string { return cssPath }
+	funcMap["cssFile"] = css.Path
 	funcMap["orgName"] = func() string { return cfg.Organization }
 	funcMap["appName"] = func() string { return cfg.AppName }
 
-	rndr, err := render.New(cfg.TemplateDir, cfg.DevMode, funcMap)
+	rndr, err := render.New(templateFS, cfg.DevMode, funcMap)
 	if err != nil {
-		log.Fatalf("Failed to initialize renderer: %v", err)
+		return fmt.Errorf("initialize renderer: %w", err)
 	}
 	h := &handler.Base{
 		Store:    s,
@@ -84,7 +107,7 @@ func main() {
 		slog.Warn("DECKEL_CSRF_SECRET not set; using a random per-process CSRF secret. Restarts and multi-replica deployments will invalidate open tabs.")
 		csrfSecret = make([]byte, 32)
 		if _, err := rand.Read(csrfSecret); err != nil {
-			log.Fatalf("Failed to generate CSRF secret: %v", err)
+			return fmt.Errorf("generate CSRF secret: %w", err)
 		}
 	}
 
@@ -98,36 +121,44 @@ func main() {
 		DBPool:     dbpool,
 		Config:     cfg,
 		CSRFSecret: csrfSecret,
+		StaticFS:   staticFS,
+		CSS:        css,
 	})
 
 	srv := &http.Server{
-		Addr:    cfg.ListenAddr,
-		Handler: mux,
+		Addr:              cfg.ListenAddr,
+		Handler:           mux,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
-	// Channel to listen for OS signals.
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGTERM, syscall.SIGINT)
 
+	serveErr := make(chan error, 1)
 	go func() {
-		log.Printf("schliz/deckel starting on %s", cfg.ListenAddr)
-		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-			log.Fatalf("Server error: %v", err)
+		slog.Info("schliz/deckel starting", "addr", cfg.ListenAddr)
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serveErr <- err
 		}
 	}()
 
-	// Block until a signal is received.
-	sig := <-quit
-	log.Printf("Received signal %v, shutting down...", sig)
+	select {
+	case err := <-serveErr:
+		return fmt.Errorf("server error: %w", err)
+	case sig := <-quit:
+		slog.Info("received signal, shutting down", "signal", sig.String())
+	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-
 	if err := srv.Shutdown(ctx); err != nil {
-		log.Fatalf("Server shutdown error: %v", err)
+		return fmt.Errorf("server shutdown: %w", err)
 	}
-
-	log.Println("Server stopped gracefully")
+	slog.Info("server stopped gracefully")
+	return nil
 }
 
 func runMigrations(databaseURL string) error {
@@ -147,6 +178,35 @@ func runMigrations(databaseURL string) error {
 		return err
 	}
 
-	log.Println("Migrations applied successfully")
+	slog.Info("migrations applied successfully")
 	return nil
+}
+
+// healthcheck probes /healthz on the local listener; it lets distroless
+// images (no curl/wget) define a container HEALTHCHECK. Returns the exit code.
+func healthcheck() int {
+	addr := os.Getenv("DECKEL_LISTEN_ADDR")
+	if addr == "" {
+		addr = ":8080"
+	}
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "healthcheck: bad DECKEL_LISTEN_ADDR:", err)
+		return 1
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	client := &http.Client{Timeout: 5 * time.Second}
+	resp, err := client.Get("http://" + net.JoinHostPort(host, port) + "/healthz")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "healthcheck:", err)
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintln(os.Stderr, "healthcheck: status", resp.Status)
+		return 1
+	}
+	return 0
 }

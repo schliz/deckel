@@ -1,53 +1,79 @@
 package config
 
 import (
+	"errors"
 	"fmt"
-	"os"
 	"strings"
 )
 
 // Config holds all application configuration values.
 type Config struct {
-	DatabaseURL        string
-	ListenAddr         string
-	DevMode            bool
-	AdminGroup         string
-	KioskGroup         string
-	StaticDir          string
-	TemplateDir        string
-	Organization       string
-	AppName            string
+	DatabaseURL string
+	ListenAddr  string
+	DevMode     bool
+	AdminGroup  string
+	KioskGroup  string
+	// StaticDir and TemplateDir are optional overrides. When empty (the
+	// default) the assets embedded in the binary are used; when set, files are
+	// read from disk (development hot reload).
+	StaticDir    string
+	TemplateDir  string
+	Organization string
+	AppName      string
+	// TrustedProxySecret is compared against the X-Proxy-Auth request header.
 	TrustedProxySecret string
+	// AllowNoProxySecret explicitly opts out of the proxy secret requirement.
+	AllowNoProxySecret bool
 	CSRFSecret         string
 }
 
 // Load reads configuration from environment variables and returns a Config.
-// Returns an error if required variables are missing.
-func Load() (*Config, error) {
+// Returns an error if required variables are missing or the combination of
+// settings is insecure.
+func Load(getenv func(string) string) (*Config, error) {
 	cfg := &Config{
-		DatabaseURL:        os.Getenv("DECKEL_DATABASE_URL"),
-		ListenAddr:         envOrDefault("DECKEL_LISTEN_ADDR", ":8080"),
-		DevMode:            strings.EqualFold(os.Getenv("DECKEL_DEV_MODE"), "true"),
-		AdminGroup:         envOrDefault("DECKEL_ADMIN_GROUP", "admin"),
-		KioskGroup:         envOrDefault("DECKEL_KIOSK_GROUP", "kiosk"),
-		StaticDir:          envOrDefault("DECKEL_STATIC_DIR", "./static"),
-		TemplateDir:        envOrDefault("DECKEL_TEMPLATE_DIR", "./templates"),
-		Organization:       envOrDefault("DECKEL_ORGANIZATION", "K4-Bar"),
-		AppName:            envOrDefault("DECKEL_APP_NAME", "Deckel"),
-		TrustedProxySecret: os.Getenv("DECKEL_TRUSTED_PROXY_SECRET"),
-		CSRFSecret:         os.Getenv("DECKEL_CSRF_SECRET"),
+		DatabaseURL:        getenv("DECKEL_DATABASE_URL"),
+		ListenAddr:         orDefault(getenv("DECKEL_LISTEN_ADDR"), ":8080"),
+		DevMode:            isTrue(getenv("DECKEL_DEV_MODE")),
+		AdminGroup:         orDefault(getenv("DECKEL_ADMIN_GROUP"), "admin"),
+		KioskGroup:         orDefault(getenv("DECKEL_KIOSK_GROUP"), "kiosk"),
+		StaticDir:          getenv("DECKEL_STATIC_DIR"),
+		TemplateDir:        getenv("DECKEL_TEMPLATE_DIR"),
+		Organization:       orDefault(getenv("DECKEL_ORGANIZATION"), "K4-Bar"),
+		AppName:            orDefault(getenv("DECKEL_APP_NAME"), "Deckel"),
+		TrustedProxySecret: getenv("DECKEL_TRUSTED_PROXY_SECRET"),
+		AllowNoProxySecret: isTrue(getenv("DECKEL_ALLOW_NO_PROXY_SECRET")),
+		CSRFSecret:         getenv("DECKEL_CSRF_SECRET"),
 	}
-
-	if cfg.DatabaseURL == "" {
-		return nil, fmt.Errorf("DECKEL_DATABASE_URL environment variable is required")
+	if err := cfg.Validate(); err != nil {
+		return nil, err
 	}
-
 	return cfg, nil
 }
 
-func envOrDefault(key, defaultVal string) string {
-	if v := os.Getenv(key); v != "" {
+// Validate checks required settings and insecure combinations.
+func (c *Config) Validate() error {
+	var errs []error
+	if c.DatabaseURL == "" {
+		errs = append(errs, errors.New("DECKEL_DATABASE_URL environment variable is required"))
+	}
+	if c.TrustedProxySecret == "" && !c.DevMode && !c.AllowNoProxySecret {
+		errs = append(errs, fmt.Errorf("DECKEL_TRUSTED_PROXY_SECRET is required: without it anyone who can reach the app directly can impersonate any user via forwarded headers. "+
+			"Set it (and have the reverse proxy send it as X-Proxy-Auth), or set DECKEL_DEV_MODE=true / DECKEL_ALLOW_NO_PROXY_SECRET=true to opt out"))
+	}
+	return errors.Join(errs...)
+}
+
+// ProxySecretOptedOut reports whether the app runs without a proxy secret.
+func (c *Config) ProxySecretOptedOut() bool {
+	return c.TrustedProxySecret == ""
+}
+
+func isTrue(v string) bool { return strings.EqualFold(strings.TrimSpace(v), "true") }
+
+func orDefault(v, def string) string {
+	if v != "" {
 		return v
 	}
-	return defaultVal
+	return def
 }
