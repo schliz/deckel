@@ -26,12 +26,12 @@
       <div class="flex justify-between">
         <span class="text-base-content/60">Guthaben</span>
         <span class="{{if ge .User.Balance 0}}text-success{{else}}text-error{{end}} font-bold">
-          {{formatCents .User.Balance}}
+          {{formatCents .User.Balance}}{{if lt .User.Balance 0}} <span class="badge badge-error badge-sm">im Minus</span>{{end}}
         </span>
       </div>
     </div>
     <div class="card-actions justify-end mt-4">
-      <button class="btn btn-outline btn-sm" onclick="(async()=>{const r=await fetch('/profile/export',{method:'POST',headers:{'X-CSRF-Token':'{{.CSRFToken}}'}});if(!r.ok)return;const b=await r.blob();const a=document.createElement('a');a.href=window.URL.createObjectURL(b);a.download='deckel-export.zip';a.click();window.URL.revokeObjectURL(a.href);})()">
+      <button type="button" class="btn btn-outline btn-sm" data-action="export-profile" data-export-url="/profile/export" data-export-filename="deckel-export.zip">
         Daten exportieren
       </button>
     </div>

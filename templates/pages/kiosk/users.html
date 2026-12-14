@@ -7,10 +7,11 @@
 </div>
 
 <div class="mb-4">
+    <label for="user-search" class="sr-only">Name suchen</label>
     <input type="search" id="user-search" placeholder="Name suchen..."
            inputmode="search" autocomplete="off"
            class="input input-bordered w-full text-lg"
-           oninput="filterUsers(this.value)">
+           data-filter-input="#user-list .user-card">
 </div>
 
 <div id="user-list" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
@@ -34,14 +35,4 @@
     {{end}}
 </div>
 
-<script>
-function filterUsers(query) {
-    var cards = document.querySelectorAll('.user-card');
-    var q = query.toLowerCase();
-    cards.forEach(function(card) {
-        var name = card.getAttribute('data-name').toLowerCase();
-        card.style.display = name.indexOf(q) !== -1 ? '' : 'none';
-    });
-}
-</script>
 {{end}}

@@ -10,7 +10,7 @@
             {{if not $blocked}}
             hx-get="/menu/items/{{.ID}}/order"
             hx-target="#modal"
-            onclick=""
+            role="button" tabindex="0" data-activate
             {{end}}>
             <div class="list-col-grow font-medium">{{.Name}}</div>
             {{if $blocked}}

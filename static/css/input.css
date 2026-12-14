@@ -76,6 +76,57 @@
 
 @source "../../templates/**/*.html";
 @source "../../internal/**/*.go";
+@source "../js/*.js";
+@source inline("alert-{success,error,warning,info}");
+
+/* htmx indicator styles (htmx's built-in <style> is disabled via htmx-config
+   so the CSP needs no inline style nonce). */
+.htmx-indicator {
+  opacity: 0;
+  transition: opacity 200ms ease-in;
+}
+.htmx-request .htmx-indicator,
+.htmx-request.htmx-indicator {
+  opacity: 1;
+}
+
+/* Theme toggle icons: shown by CSS keyed on data-theme (set before paint by
+   theme.js) so there is no icon flicker. Sun = switch to light, moon = to dark. */
+.theme-icon-sun { display: none; }
+[data-theme="business2"] .theme-icon-sun { display: block; }
+[data-theme="business2"] .theme-icon-moon { display: none; }
+
+/* Toasts */
+@keyframes toast-slide-in {
+  from { opacity: 0; transform: translateX(1rem); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes toast-fade-out {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(1rem); }
+}
+.toast-item { animation: toast-slide-in 0.2s ease-out; cursor: pointer; }
+.toast-item.toast-exit { animation: toast-fade-out 0.3s ease-in forwards; }
+@media (prefers-reduced-motion: reduce) {
+  .toast-item, .toast-item.toast-exit { animation: none; }
+}
+/* #toast-zone is a popover (top layer, above open dialogs); neutralise the UA popover box. */
+#toast-zone[popover] {
+  margin: 0;
+  border: 0;
+  overflow: visible;
+  color: inherit;
+}
+
+/* Kiosk: touch targets of at least 44px. */
+body[data-kiosk] .btn,
+body[data-kiosk] .input,
+body[data-kiosk] .select {
+  min-height: 2.75rem;
+}
+body[data-kiosk] .btn-circle {
+  min-width: 2.75rem;
+}
 
 /*!
  * Author: Dachi — https://github.com/dachinat

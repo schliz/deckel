@@ -17,7 +17,8 @@
                 hx-get="/admin/users/{{$u.ID}}/confirm-toggle?action=barteamer"
                 hx-target="#modal"
                 hx-trigger="click"
-                onclick="event.preventDefault()">
+                data-prevent-toggle
+                aria-label="Barteamer-Status ändern">
             <span class="text-xs">{{if $u.IsBarteamer}}Barteamer{{else}}Helfer{{end}}</span>
         </label>
         {{end}}
@@ -30,7 +31,8 @@
                 hx-get="/admin/users/{{$u.ID}}/confirm-toggle?action=active"
                 hx-target="#modal"
                 hx-trigger="click"
-                onclick="event.preventDefault()"{{end}}>
+                data-prevent-toggle{{end}}
+                aria-label="Aktiv-Status ändern">
             <span class="text-xs">{{if $u.IsActive}}Aktiv{{else}}Inaktiv{{end}}</span>
         </label>
     </td>
@@ -44,7 +46,8 @@
                 hx-get="/admin/users/{{$u.ID}}/confirm-toggle?action=spending-limit"
                 hx-target="#modal"
                 hx-trigger="click"
-                onclick="event.preventDefault()">
+                data-prevent-toggle
+                aria-label="Ausgabelimit-Override ändern">
             <span class="text-xs">{{if $u.SpendingLimitDisabled}}Aufgehoben{{else}}Aktiv{{end}}</span>
         </label>
         {{end}}

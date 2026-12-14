@@ -12,9 +12,11 @@
             <form class="flex gap-2 items-end"
                 hx-post="/admin/categories"
                 hx-target="#admin-category-list"
-                hx-swap="innerHTML">
+                hx-swap="innerHTML"
+                hx-disabled-elt="find button[type=submit]">
                 <fieldset class="fieldset flex-1">
-                    <input type="text" name="name" placeholder="Kategoriename"
+                    <label class="label sr-only" for="new-category-name">Kategoriename</label>
+                    <input type="text" id="new-category-name" name="name" placeholder="Kategoriename"
                         class="input input-sm w-full" required>
                 </fieldset>
                 <fieldset class="fieldset">

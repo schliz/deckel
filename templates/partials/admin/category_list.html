@@ -16,16 +16,19 @@
                     title="Bearbeiten">Bearbeiten</button>
                 <button class="btn btn-ghost btn-xs"
                     hx-post="/admin/categories/{{$cat.ID}}/reorder?direction=up"
+                    hx-disabled-elt="this"
                     hx-target="#admin-category-list"
                     hx-swap="innerHTML"
-                    title="Nach oben">&#x25B2;</button>
+                    title="Nach oben" aria-label="Nach oben">&#x25B2;</button>
                 <button class="btn btn-ghost btn-xs"
                     hx-post="/admin/categories/{{$cat.ID}}/reorder?direction=down"
+                    hx-disabled-elt="this"
                     hx-target="#admin-category-list"
                     hx-swap="innerHTML"
-                    title="Nach unten">&#x25BC;</button>
+                    title="Nach unten" aria-label="Nach unten">&#x25BC;</button>
                 <button class="btn btn-error btn-xs"
                     hx-delete="/admin/categories/{{$cat.ID}}"
+                    hx-disabled-elt="this"
                     hx-target="#admin-category-list"
                     hx-swap="innerHTML"
                     hx-confirm="Kategorie '{{$cat.Name}}' wirklich löschen?"
@@ -49,16 +52,19 @@
                         title="Bearbeiten">Bearbeiten</button>
                     <button class="btn btn-ghost btn-xs"
                         hx-post="/admin/items/{{.ID}}/reorder?direction=up"
+                        hx-disabled-elt="this"
                         hx-target="#admin-category-list"
                         hx-swap="innerHTML"
-                        title="Nach oben">&#x25B2;</button>
+                        title="Nach oben" aria-label="Nach oben">&#x25B2;</button>
                     <button class="btn btn-ghost btn-xs"
                         hx-post="/admin/items/{{.ID}}/reorder?direction=down"
+                        hx-disabled-elt="this"
                         hx-target="#admin-category-list"
                         hx-swap="innerHTML"
-                        title="Nach unten">&#x25BC;</button>
+                        title="Nach unten" aria-label="Nach unten">&#x25BC;</button>
                     <button class="btn btn-error btn-xs"
                         hx-post="/admin/items/{{.ID}}/delete"
+                        hx-disabled-elt="this"
                         hx-target="#admin-category-list"
                         hx-swap="innerHTML"
                         hx-confirm="Artikel '{{.Name}}' wirklich entfernen?"
@@ -76,24 +82,25 @@
             <form class="grid grid-cols-1 sm:grid-cols-4 gap-2 items-end"
                 hx-post="/admin/categories/{{$cat.ID}}/items"
                 hx-target="#admin-category-list"
-                hx-swap="innerHTML">
+                hx-swap="innerHTML"
+                hx-disabled-elt="find button[type=submit]">
                 <fieldset class="fieldset">
-                    <label class="label text-xs">Name</label>
-                    <input type="text" name="name" placeholder="Artikelname"
+                    <label class="label text-xs" for="new-item-name-{{$cat.ID}}">Name</label>
+                    <input type="text" id="new-item-name-{{$cat.ID}}" name="name" placeholder="Artikelname"
                         class="input input-sm w-full" required>
                 </fieldset>
                 <fieldset class="fieldset">
-                    <label class="label text-xs">Barteamer (€)</label>
-                    <input type="text" inputmode="decimal" name="price_barteamer" placeholder="0,00" pattern="[0-9]+([,.][0-9]{1,2})?"
+                    <label class="label text-xs" for="new-item-pb-{{$cat.ID}}">Barteamer (€)</label>
+                    <input type="text" id="new-item-pb-{{$cat.ID}}" inputmode="decimal" name="price_barteamer" placeholder="0,00" pattern="[0-9]+([,.][0-9]{1,2})?"
                         class="input input-sm w-full" required>
                 </fieldset>
                 <fieldset class="fieldset">
-                    <label class="label text-xs">Helfer (€)</label>
-                    <input type="text" inputmode="decimal" name="price_helfer" placeholder="0,00" pattern="[0-9]+([,.][0-9]{1,2})?"
+                    <label class="label text-xs" for="new-item-ph-{{$cat.ID}}">Helfer (€)</label>
+                    <input type="text" id="new-item-ph-{{$cat.ID}}" inputmode="decimal" name="price_helfer" placeholder="0,00" pattern="[0-9]+([,.][0-9]{1,2})?"
                         class="input input-sm w-full" required>
                 </fieldset>
                 <fieldset class="fieldset">
-	            <button type="submit" class="btn btn-primary btn-sm">Hinzufügen</button>
+                    <button type="submit" class="btn btn-primary btn-sm">Hinzufügen</button>
                 </fieldset>
             </form>
         </div>

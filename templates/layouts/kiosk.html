@@ -3,23 +3,10 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
-    <meta name="csrf-token" content="{{.CSRFToken}}">
     <title>{{orgName}} {{appName}} — Kiosk</title>
-    <script>
-        (function() {
-            var theme = localStorage.getItem('theme') || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'business2' : 'corporate2');
-            document.documentElement.setAttribute('data-theme', theme);
-        })();
-    </script>
-    <link rel="stylesheet" href="{{cssFile}}">
-    <link rel="manifest" href="/manifest.json">
-    <meta name="theme-color" content="#1f2937">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="apple-touch-icon" href="/static/icons/icon-192.png">
-    <script src="/static/js/htmx.min.js"></script>
+    {{template "head-assets" .}}
 </head>
-<body class="min-h-screen bg-base-100 text-lg">
+<body class="min-h-screen bg-base-100 text-lg" data-kiosk data-idle-redirect="/kiosk" data-idle-timeout="60000">
     <div class="navbar bg-base-200 shadow-sm px-4">
         <div class="flex-1">
             <a href="/kiosk" class="text-xl font-bold">{{orgName}}</a>
@@ -33,35 +20,7 @@
         {{block "content" .}}{{end}}
     </main>
 
-    <div id="modal" style="display:none"></div>
-    <div id="toast-zone" class="toast toast-end toast-top z-50"></div>
-
-    <script>
-        document.body.addEventListener('htmx:configRequest', function(event) {
-            var token = document.querySelector('meta[name="csrf-token"]').getAttribute('content');
-            event.detail.headers['X-CSRF-Token'] = token;
-        });
-    </script>
-    <script>
-        (function() {
-            var timeout;
-            var delay = 60000;
-            function resetTimer() {
-                clearTimeout(timeout);
-                if (window.location.pathname !== '/kiosk') {
-                    timeout = setTimeout(function() { window.location.href = '/kiosk'; }, delay);
-                }
-            }
-            ['touchstart', 'click', 'keydown', 'scroll'].forEach(function(evt) {
-                document.addEventListener(evt, resetTimer, true);
-            });
-            resetTimer();
-        })();
-    </script>
-    <script>
-        if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register('/sw.js');
-        }
-    </script>
+    <div id="modal"></div>
+    <div id="toast-zone" class="toast toast-end toast-top z-50" role="status" aria-live="polite" popover="manual"></div>
 </body>
 </html>{{end}}

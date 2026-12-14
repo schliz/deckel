@@ -1,26 +1,23 @@
 {{define "kiosk-cancel-modal"}}
-<div class="modal modal-open" onclick="if(event.target===this){this.parentElement.style.display='none';this.remove();}">
+<dialog class="modal" aria-labelledby="cancel-modal-title">
     <div class="modal-box">
-        <h3 class="font-bold text-lg">Buchung stornieren?</h3>
+        <h3 id="cancel-modal-title" class="font-bold text-lg">Buchung stornieren?</h3>
         <p class="py-4">
             {{.Transaction.UserName}}: {{if .Transaction.ItemTitle}}{{deref .Transaction.ItemTitle}}{{else if .Transaction.Description}}{{deref .Transaction.Description}}{{end}}
             — {{formatCents .Transaction.Amount}}
         </p>
         <div class="modal-action">
-            <button class="btn btn-ghost" onclick="this.closest('.modal').parentElement.style.display='none';this.closest('.modal').remove();">Abbrechen</button>
-            <button class="btn btn-error"
+            <button type="button" class="btn btn-ghost btn-lg" data-close-modal>Abbrechen</button>
+            <button type="button" class="btn btn-error btn-lg"
                     hx-post="/kiosk/transactions/{{.Transaction.ID}}/cancel"
                     hx-target="#kiosk-history-list"
-                    hx-swap="outerHTML">
+                    hx-swap="outerHTML"
+                    hx-disabled-elt="this"
+                    data-close-on-success>
                 Stornieren
             </button>
         </div>
     </div>
-</div>
-
-<script>
-(function() {
-    document.getElementById('modal').style.display = '';
-})();
-</script>
+    <form method="dialog" class="modal-backdrop"><button type="submit" tabindex="-1" aria-label="Dialog schließen">close</button></form>
+</dialog>
 {{end}}

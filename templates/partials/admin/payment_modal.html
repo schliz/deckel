@@ -1,44 +1,38 @@
 {{define "payment-modal"}}
-<div class="modal modal-open" onclick="if(event.target===this){this.parentElement.style.display='none';this.remove();}">
+<dialog class="modal" aria-labelledby="payment-modal-title">
     <div class="modal-box">
-        <h3 class="font-bold text-lg">Einzahlung für {{.User.FullName}}</h3>
+        <h3 id="payment-modal-title" class="font-bold text-lg">Einzahlung für {{.User.FullName}}</h3>
 
-        <div class="py-4">
-            <p class="text-sm text-base-content/60 mb-4">
-                Aktuelles Guthaben: {{formatCents .User.Balance}}
-            </p>
+        <form hx-post="/admin/users/{{.User.ID}}/deposit"
+              hx-target="#user-row-{{.User.ID}}"
+              hx-swap="outerHTML"
+              hx-disabled-elt="find button[type=submit]"
+              data-close-on-success>
+            <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
+            <div class="py-4">
+                <p class="text-sm text-base-content/60 mb-4">
+                    Aktuelles Guthaben: {{formatCents .User.Balance}}
+                </p>
 
-            <fieldset class="fieldset mb-4">
-                <label class="label">Betrag (EUR) *</label>
-                <input type="text" inputmode="decimal" id="deposit-amount" pattern="[0-9]+([,.][0-9]{1,2})?"
-                    placeholder="0,00" class="input w-full">
-            </fieldset>
+                <fieldset class="fieldset mb-4">
+                    <label class="label" for="deposit-amount">Betrag (€) *</label>
+                    <input type="text" inputmode="decimal" id="deposit-amount" name="amount" pattern="[0-9]+([,.][0-9]{1,2})?"
+                        placeholder="0,00" class="input w-full" required>
+                </fieldset>
 
-            <fieldset class="fieldset mb-4">
-                <label class="label">Notiz (optional)</label>
-                <input type="text" id="deposit-note" placeholder="z.B. Barzahlung"
-                    class="input w-full">
-            </fieldset>
-        </div>
+                <fieldset class="fieldset mb-4">
+                    <label class="label" for="deposit-note">Notiz (optional)</label>
+                    <input type="text" id="deposit-note" name="note" placeholder="z.B. Barzahlung"
+                        class="input w-full" maxlength="500">
+                </fieldset>
+            </div>
 
-        <div class="modal-action">
-            <button class="btn btn-ghost" onclick="this.closest('.modal').parentElement.style.display='none';this.closest('.modal').remove();">Abbrechen</button>
-            <button class="btn btn-primary" id="deposit-confirm-btn"
-                hx-post="/admin/users/{{.User.ID}}/deposit"
-                hx-vals='js:{"amount": document.getElementById("deposit-amount").value, "note": document.getElementById("deposit-note").value}'
-                hx-target="#user-row-{{.User.ID}}"
-                hx-swap="outerHTML"
-                hx-on::after-request="if(event.detail.successful){var m=document.getElementById('modal');m.innerHTML='';m.style.display='none';}"
-                hx-headers='{"X-CSRF-Token": "{{.CSRFToken}}"}'>
-                Einzahlung buchen
-            </button>
-        </div>
+            <div class="modal-action">
+                <button type="button" class="btn btn-ghost" data-close-modal>Abbrechen</button>
+                <button type="submit" class="btn btn-primary" id="deposit-confirm-btn">Einzahlung buchen</button>
+            </div>
+        </form>
     </div>
-</div>
-
-<script>
-(function() {
-    document.getElementById('modal').style.display = '';
-})();
-</script>
+    <form method="dialog" class="modal-backdrop"><button type="submit" tabindex="-1" aria-label="Dialog schließen">close</button></form>
+</dialog>
 {{end}}

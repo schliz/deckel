@@ -3,21 +3,21 @@
     <h1 class="text-2xl font-bold">Einstellungen</h1>
 
     <!-- Settings form -->
-    <form hx-post="/admin/settings" hx-target="#toast-zone" hx-swap="afterbegin">
+    <form hx-post="/admin/settings" hx-target="#toast-zone" hx-swap="afterbegin" hx-disabled-elt="find button[type=submit]">
         <!-- Limits -->
         <div class="card bg-base-200 shadow-sm mb-4">
             <div class="card-body p-4 space-y-4">
                 <h2 class="card-title text-lg">Limits</h2>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <fieldset class="fieldset">
-                        <label class="label">Warnlimit (€)</label>
-                        <input type="text" inputmode="decimal" name="warning_limit" pattern="[0-9-]+([,.][0-9]{1,2})?"
+                        <label class="label" for="s-warning_limit">Warnlimit (€)</label>
+                        <input id="s-warning_limit" type="text" inputmode="decimal" name="warning_limit" pattern="[0-9-]+([,.][0-9]{1,2})?"
                             value="{{centsToEuros .Settings.WarningLimit}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">Ausgabelimit (€)</label>
-                        <input type="text" inputmode="decimal" name="hard_spending_limit" pattern="[0-9-]+([,.][0-9]{1,2})?"
+                        <label class="label" for="s-hard_spending_limit">Ausgabelimit (€)</label>
+                        <input id="s-hard_spending_limit" type="text" inputmode="decimal" name="hard_spending_limit" pattern="[0-9-]+([,.][0-9]{1,2})?"
                             value="{{centsToEuros .Settings.HardSpendingLimit}}"
                             class="input input-sm w-full">
                     </fieldset>
@@ -39,38 +39,38 @@
                 <h2 class="card-title text-lg">Buchung & Bestellung</h2>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <fieldset class="fieldset">
-                        <label class="label">Eigenbuchung Min (€)</label>
-                        <input type="text" inputmode="decimal" name="custom_tx_min" pattern="[0-9-]+([,.][0-9]{1,2})?"
+                        <label class="label" for="s-custom_tx_min">Eigenbuchung Min (€)</label>
+                        <input id="s-custom_tx_min" type="text" inputmode="decimal" name="custom_tx_min" pattern="[0-9-]+([,.][0-9]{1,2})?"
                             value="{{centsToEuros .Settings.CustomTxMin}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">Eigenbuchung Max (€)</label>
-                        <input type="text" inputmode="decimal" name="custom_tx_max" pattern="[0-9-]+([,.][0-9]{1,2})?"
+                        <label class="label" for="s-custom_tx_max">Eigenbuchung Max (€)</label>
+                        <input id="s-custom_tx_max" type="text" inputmode="decimal" name="custom_tx_max" pattern="[0-9-]+([,.][0-9]{1,2})?"
                             value="{{centsToEuros .Settings.CustomTxMax}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">Max Anzahl pro Bestellung</label>
-                        <input type="number" name="max_item_quantity" min="1"
+                        <label class="label" for="s-max_item_quantity">Max Anzahl pro Bestellung</label>
+                        <input id="s-max_item_quantity" type="number" name="max_item_quantity" min="1"
                             value="{{.Settings.MaxItemQuantity}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">Stornofrist Minuten</label>
-                        <input type="number" name="cancellation_minutes" min="0"
+                        <label class="label" for="s-cancellation_minutes">Stornofrist Minuten</label>
+                        <input id="s-cancellation_minutes" type="number" name="cancellation_minutes" min="0"
                             value="{{.Settings.CancellationMinutes}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">Seitengröße</label>
-                        <input type="number" name="pagination_size" min="1"
+                        <label class="label" for="s-pagination_size">Seitengröße</label>
+                        <input id="s-pagination_size" type="number" name="pagination_size" min="1"
                             value="{{.Settings.PaginationSize}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">Anonymisierung nach (Monate, 0 = deaktiviert)</label>
-                        <input type="number" name="anonymize_after_months" min="0" max="120"
+                        <label class="label" for="s-anonymize_after_months">Anonymisierung nach (Monate, 0 = deaktiviert)</label>
+                        <input id="s-anonymize_after_months" type="number" name="anonymize_after_months" min="0" max="120"
                             value="{{.Settings.AnonymizeAfterMonths}}"
                             class="input input-sm w-full">
                     </fieldset>
@@ -84,39 +84,45 @@
                 <h2 class="card-title text-lg">E-Mail (SMTP)</h2>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <fieldset class="fieldset">
-                        <label class="label">SMTP Host</label>
-                        <input type="text" name="smtp_host"
+                        <label class="label" for="s-smtp_host">SMTP Host</label>
+                        <input id="s-smtp_host" type="text" name="smtp_host"
                             value="{{.Settings.SMTPHost}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">SMTP Port</label>
-                        <input type="number" name="smtp_port" min="1" max="65535"
+                        <label class="label" for="s-smtp_port">SMTP Port</label>
+                        <input id="s-smtp_port" type="number" name="smtp_port" min="1" max="65535"
                             value="{{.Settings.SMTPPort}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">SMTP Benutzer</label>
-                        <input type="text" name="smtp_user"
+                        <label class="label" for="s-smtp_user">SMTP Benutzer</label>
+                        <input id="s-smtp_user" type="text" name="smtp_user"
                             value="{{.Settings.SMTPUser}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">SMTP Passwort</label>
-                        <input type="password" name="smtp_password"
-                            value="{{.Settings.SMTPPassword}}"
+                        <label class="label" for="s-smtp_password">SMTP Passwort</label>
+                        <input type="password" id="s-smtp_password" name="smtp_password" value=""
+                            autocomplete="new-password"
+                            placeholder="{{if .SMTPPasswordSet}}gesetzt – leer lassen, um es beizubehalten{{else}}nicht gesetzt{{end}}"
                             class="input input-sm w-full">
+                        <label class="label cursor-pointer justify-start gap-2 mt-1" for="s-smtp_password_clear">
+                            <input type="checkbox" id="s-smtp_password_clear" name="smtp_password_clear" value="true"
+                                class="checkbox checkbox-sm">
+                            <span class="text-xs">Passwort entfernen</span>
+                        </label>
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">Absender-Name</label>
-                        <input type="text" name="smtp_from_name"
+                        <label class="label" for="s-smtp_from_name">Absender-Name</label>
+                        <input id="s-smtp_from_name" type="text" name="smtp_from_name"
                             value="{{.Settings.SMTPFromName}}"
                             placeholder="z.B. K4-Bar"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">Absender-Email</label>
-                        <input type="text" name="smtp_from"
+                        <label class="label" for="s-smtp_from">Absender-Email</label>
+                        <input id="s-smtp_from" type="text" name="smtp_from"
                             value="{{.Settings.SMTPFrom}}"
                             class="input input-sm w-full">
                     </fieldset>
@@ -129,14 +135,14 @@
             <div class="card-body p-4 space-y-4">
                 <h2 class="card-title text-lg">Email-Vorlage</h2>
                 <fieldset class="fieldset">
-                    <label class="label">Betreff</label>
-                    <input type="text" name="email_subject"
+                    <label class="label" for="s-email_subject">Betreff</label>
+                    <input id="s-email_subject" type="text" name="email_subject"
                         value="{{.Settings.EmailSubject}}"
                         class="input input-sm w-full">
                 </fieldset>
                 <fieldset class="fieldset">
-                    <label class="label">Inhalt</label>
-                    <textarea name="email_template" rows="8"
+                    <label class="label" for="s-email_template">Inhalt</label>
+                    <textarea id="s-email_template" name="email_template" rows="8"
                         class="textarea w-full font-mono text-sm">{{.Settings.EmailTemplate}}</textarea>
                 </fieldset>
                 <div class="text-xs text-base-content/50">

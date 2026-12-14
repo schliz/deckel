@@ -16,6 +16,7 @@
             {{if not .IsBlocked}}
             hx-get="/transactions/custom"
             hx-target="#modal"
+            role="button" tabindex="0" data-activate
             {{end}}>
             <div class="list-col-grow font-semibold">Eigene Buchung</div>
             {{if .IsBlocked}}

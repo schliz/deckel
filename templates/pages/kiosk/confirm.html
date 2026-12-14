@@ -15,83 +15,55 @@
 
         <div class="divider"></div>
 
-        <div class="flex items-center justify-center gap-6 mb-4">
-            <button type="button" class="btn btn-circle btn-lg btn-outline" onclick="changeQty(-1)" id="qty-minus" disabled>−</button>
-            <span class="text-4xl font-bold min-w-[3rem] text-center" id="qty-display">1</span>
-            <button type="button" class="btn btn-circle btn-lg btn-outline" onclick="changeQty(1)" id="qty-plus">+</button>
-        </div>
-
-        <div class="text-center text-lg mb-2">
-            <span id="price-display">{{formatCents .UnitPrice}}</span>
-        </div>
-
-        <div class="text-center text-sm opacity-70 mb-4">
-            Guthaben: {{formatCents .TargetUser.Balance}} → <span id="projected-balance">{{formatCents (addInt64 .TargetUser.Balance (negInt64 .UnitPrice))}}</span>
-        </div>
-
-        {{if .IsLowBalance}}
-        <div class="alert alert-warning mb-4">
-            <svg xmlns="http://www.w3.org/2000/svg" class="stroke-current shrink-0 h-6 w-6" fill="none" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
-            <span>Niedriges Guthaben!</span>
-        </div>
-        {{end}}
-
-        {{if .IsBlocked}}
-        <div class="alert alert-error mb-4">
-            <svg xmlns="http://www.w3.org/2000/svg" class="stroke-current shrink-0 h-6 w-6" fill="none" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-            <span>Ausgabelimit erreicht. Bestellung nicht möglich.</span>
-        </div>
-        {{end}}
-
         <form id="kiosk-order-form"
               hx-post="/kiosk/order"
-              hx-target="body"
-              hx-swap="innerHTML">
+              hx-target="#modal"
+              hx-swap="innerHTML"
+              hx-disabled-elt="find button[type=submit]"
+              data-qty-root
+              data-unit-price="{{.UnitPrice}}"
+              data-max-qty="{{.Settings.MaxItemQuantity}}"
+              data-balance="{{.TargetUser.Balance}}"
+              data-hard-limit="{{.Settings.HardSpendingLimit}}"
+              data-hard-limit-enabled="{{if .Settings.HardLimitEnabled}}true{{else}}false{{end}}"
+              data-limit-disabled="{{if .TargetUser.SpendingLimitDisabled}}true{{else}}false{{end}}">
             <input type="hidden" name="item_id" value="{{.Item.ID}}">
             <input type="hidden" name="user_id" value="{{.TargetUser.ID}}">
-            <input type="hidden" name="quantity" value="1" id="qty-input">
-            <button type="submit" class="btn btn-primary btn-lg btn-block text-xl" id="confirm-btn" {{if .IsBlocked}}disabled{{end}}>
+            <input type="hidden" name="idempotency_key" value="{{.IdempotencyKey}}">
+            <input type="hidden" name="quantity" value="1" id="qty-input" data-qty-input>
+
+            <div class="flex items-center justify-center gap-6 mb-4">
+                <button type="button" class="btn btn-circle btn-lg btn-outline" data-qty-step="-1" id="qty-minus" aria-label="Menge verringern" disabled>−</button>
+                <span class="text-4xl font-bold min-w-[3rem] text-center" id="qty-display" data-qty-display aria-live="polite">1</span>
+                <button type="button" class="btn btn-circle btn-lg btn-outline" data-qty-step="1" id="qty-plus" aria-label="Menge erhöhen">+</button>
+            </div>
+
+            <div class="text-center text-lg mb-2">
+                <span id="price-display" data-qty-total>{{formatCents .UnitPrice}}</span>
+            </div>
+
+            <div class="text-center text-sm opacity-70 mb-4">
+                Guthaben: {{formatCents .TargetUser.Balance}} → <span id="projected-balance" data-qty-projected>{{formatCents (addInt64 .TargetUser.Balance (negInt64 .UnitPrice))}}</span>
+            </div>
+
+            {{if .IsLowBalance}}
+            <div class="alert alert-warning mb-4">
+                <svg xmlns="http://www.w3.org/2000/svg" class="stroke-current shrink-0 h-6 w-6" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+                <span>Niedriges Guthaben!</span>
+            </div>
+            {{end}}
+
+            {{if .IsBlocked}}
+            <div class="alert alert-error mb-4">
+                <svg xmlns="http://www.w3.org/2000/svg" class="stroke-current shrink-0 h-6 w-6" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+                <span>Ausgabelimit erreicht. Bestellung nicht möglich.</span>
+            </div>
+            {{end}}
+
+            <button type="submit" class="btn btn-primary btn-lg btn-block text-xl" id="confirm-btn" data-qty-submit {{if .IsBlocked}}disabled{{end}}>
                 Bestellen
             </button>
         </form>
     </div>
 </div>
-
-<script>
-(function() {
-    var qty = 1;
-    var maxQty = {{.Settings.MaxItemQuantity}};
-    var unitPrice = {{.UnitPrice}};
-    var balance = {{.TargetUser.Balance}};
-    var hardLimit = {{.Settings.HardSpendingLimit}};
-    var hardLimitEnabled = {{.Settings.HardLimitEnabled}};
-    var spendingLimitDisabled = {{if .TargetUser.SpendingLimitDisabled}}true{{else}}false{{end}};
-
-    function formatCents(c) {
-        var neg = c < 0;
-        var abs = Math.abs(c);
-        var euros = Math.floor(abs / 100);
-        var cents = abs % 100;
-        var str = euros + ',' + (cents < 10 ? '0' : '') + cents + ' EUR';
-        return neg ? '-' + str : str;
-    }
-
-    window.changeQty = function(delta) {
-        qty = Math.max(1, Math.min(maxQty, qty + delta));
-        document.getElementById('qty-display').textContent = qty;
-        document.getElementById('qty-input').value = qty;
-        document.getElementById('qty-minus').disabled = (qty <= 1);
-        document.getElementById('qty-plus').disabled = (qty >= maxQty);
-
-        var total = unitPrice * qty;
-        document.getElementById('price-display').textContent = formatCents(total);
-
-        var projected = balance - total;
-        document.getElementById('projected-balance').textContent = formatCents(projected);
-
-        var blocked = hardLimitEnabled && !spendingLimitDisabled && (balance <= -hardLimit);
-        document.getElementById('confirm-btn').disabled = blocked;
-    };
-})();
-</script>
 {{end}}
