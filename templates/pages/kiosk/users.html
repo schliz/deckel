@@ -21,7 +21,7 @@
        data-name="{{.FullName}}"
        style="min-height: 4rem; touch-action: manipulation;">
         <div class="card-body p-4 flex flex-col items-center justify-center text-center">
-            <span class="font-semibold text-lg">{{.FullName}}</span>
+            <span class="font-semibold text-lg">{{.FullName}}{{if index $.PinUsers .ID}} <span class="pin-lock" role="img" aria-label="PIN-geschützt" title="PIN-geschützt">🔒</span>{{end}}</span>
             <span class="text-sm {{if lt .Balance 0}}text-error{{else}}text-success{{end}}">
                 {{formatCents .Balance}}
             </span>

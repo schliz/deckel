@@ -21,6 +21,13 @@ type MenuPageData struct {
 	IsBlocked         bool
 	ActivePage        string
 	LowBalanceWarning bool
+	// Favorites and Recent are the shortcut rows above the categories;
+	// FavIDs marks favourite items for the star buttons.
+	Favorites []model.Item
+	Recent    []model.Item
+	FavIDs    map[int64]bool
+	// Notices lists bookings by others on the user's tab since the last "Gesehen".
+	Notices []NoticeView
 }
 
 // MenuPage renders the drinks menu organized by category.
@@ -60,6 +67,15 @@ func (h *Handler) MenuPage(w http.ResponseWriter, r *http.Request) error {
 	// Determine if user is blocked (at or below hard spending limit).
 	isBlocked := user != nil && ledger.IsBlocked(settings, user.SpendingLimitDisabled, user.Balance)
 
+	favorites, recent, favIDs, err := h.loadShortcuts(ctx, user.ID)
+	if err != nil {
+		return fmt.Errorf("menu: %w", err)
+	}
+	notices, err := h.loadNotices(ctx, user.ID)
+	if err != nil {
+		return fmt.Errorf("menu: %w", err)
+	}
+
 	data := MenuPageData{
 		User:              user,
 		Categories:        categories,
@@ -68,6 +84,10 @@ func (h *Handler) MenuPage(w http.ResponseWriter, r *http.Request) error {
 		IsBlocked:         isBlocked,
 		ActivePage:        "menu",
 		LowBalanceWarning: handler.IsLowBalance(user, settings),
+		Favorites:         favorites,
+		Recent:            recent,
+		FavIDs:            favIDs,
+		Notices:           notices,
 	}
 
 	h.Renderer.Page(w, r, "member/menu", data)

@@ -1,25 +1,10 @@
 {{define "menu-categories"}}
 {{range .Categories}}
-<section class="mb-8">
+<section class="mb-8" data-menu-section>
     <ul class="list bg-base-200 rounded-box shadow-sm">
         <li class="p-4 pb-2 text-xs text-base-content/60 tracking-wide uppercase font-semibold">{{.Category.Name}}</li>
-        {{$blocked := $.IsBlocked}}
-        {{$isBarteamer := $.User.IsBarteamer}}
         {{range .Items}}
-        <li class="list-row cursor-pointer hover:bg-base-300 active:bg-base-300 active:scale-[0.98] transition-all" style="touch-action:manipulation"
-            {{if not $blocked}}
-            hx-get="/menu/items/{{.ID}}/order"
-            hx-target="#modal"
-            role="button" tabindex="0" data-activate
-            {{end}}>
-            <div class="list-col-grow font-medium">{{.Name}}</div>
-            {{if $blocked}}
-                <span class="badge badge-warning badge-sm">Bitte erst einzahlen</span>
-            {{else}}
-                <span class="text-sm text-base-content/60">{{if $isBarteamer}}{{formatCents .PriceBarteamer}}{{else}}{{formatCents .PriceHelfer}}{{end}}</span>
-                <span class="text-base-content/40">›</span>
-            {{end}}
-        </li>
+        {{template "menu-item-row" (map "Item" . "Blocked" $.IsBlocked "Barteamer" $.User.IsBarteamer "Fav" (index $.FavIDs .ID))}}
         {{end}}
     </ul>
 </section>

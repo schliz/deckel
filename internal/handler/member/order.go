@@ -108,6 +108,7 @@ func (h *Handler) PlaceOrder(w http.ResponseWriter, r *http.Request) error {
 		"Subtitle":    fmt.Sprintf("%dx %s", derefInt(txn.Quantity), derefStr(txn.ItemTitle)),
 		"TotalAmount": -txn.Amount,
 		"Warning":     booking.NewBalance < settings.WarningLimit,
+		"UndoURL":     undoURL(user, txn, settings),
 	})
 	return nil
 }
@@ -124,4 +125,13 @@ func derefStr(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+// undoURL returns the cancel endpoint for the "Rückgängig" button of the
+// success dialog, or "" if the booking can no longer be cancelled by the user.
+func undoURL(user *auth.RequestUser, txn *model.Transaction, settings *model.Settings) string {
+	if !ledger.CanUndo(handler.ActorFrom(user), txn, settings, ledger.ModeMember) {
+		return ""
+	}
+	return fmt.Sprintf("/transactions/%d/cancel", txn.ID)
 }

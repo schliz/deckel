@@ -1,0 +1,21 @@
+{{define "menu-item-row"}}
+<li class="list-row items-center {{if .Blocked}}opacity-60{{end}}" data-item-name="{{.Item.Name}}">
+    <div class="list-col-grow flex items-center justify-between gap-3 {{if not .Blocked}}cursor-pointer hover:bg-base-300 active:bg-base-300 active:scale-[0.98] transition-all rounded-box{{end}}" style="touch-action:manipulation"
+        {{if not .Blocked}}
+        hx-get="/menu/items/{{.Item.ID}}/order"
+        hx-target="#modal"
+        role="button" tabindex="0" data-activate
+        {{end}}>
+        <span class="font-medium">{{.Item.Name}}</span>
+        {{if .Blocked}}
+            <span class="badge badge-warning badge-sm">Bitte erst einzahlen</span>
+        {{else}}
+            <span class="flex items-center gap-2">
+                <span class="text-sm text-base-content/60">{{if .Barteamer}}{{formatCents .Item.PriceBarteamer}}{{else}}{{formatCents .Item.PriceHelfer}}{{end}}</span>
+                <span class="text-base-content/40" aria-hidden="true">›</span>
+            </span>
+        {{end}}
+    </div>
+    {{template "favorite-button" (map "ItemID" .Item.ID "Name" .Item.Name "Fav" .Fav)}}
+</li>
+{{end}}

@@ -63,7 +63,13 @@ func (h *Handler) KioskConfirm(w http.ResponseWriter, r *http.Request) error {
 	isBlocked := ledger.IsBlocked(settings, targetUser.SpendingLimitDisabled, targetUser.Balance)
 	isLowBalance := targetUser.Balance < settings.WarningLimit
 
+	hasPin, err := store.HasKioskPin(ctx, db, userID)
+	if err != nil {
+		return fmt.Errorf("kiosk confirm: kiosk pin: %w", err)
+	}
+
 	data := map[string]any{
+		"HasPin":         hasPin,
 		"Item":           item,
 		"TargetUser":     targetUser,
 		"UnitPrice":      unitPrice,
@@ -96,6 +102,11 @@ func (h *Handler) KioskPlaceOrder(w http.ResponseWriter, r *http.Request) error 
 		return &handler.ValidationError{Message: "Ungültige Menge"}
 	}
 
+	// Users with a kiosk PIN must enter it; verified before anything is booked.
+	if err := h.Ledger().VerifyKioskPin(ctx, userID, r.FormValue("pin")); err != nil {
+		return err
+	}
+
 	booking, err := h.Ledger().PlaceOrder(ctx, ledger.OrderInput{
 		Actor:        handler.ActorFrom(kioskUser),
 		TargetUserID: userID,
@@ -122,6 +133,10 @@ func (h *Handler) KioskPlaceOrder(w http.ResponseWriter, r *http.Request) error 
 		title = *txn.ItemTitle
 	}
 
+	undoURL := ""
+	if ledger.CanUndo(handler.ActorFrom(kioskUser), txn, settings, ledger.ModeKiosk) {
+		undoURL = fmt.Sprintf("/kiosk/transactions/%d/cancel", txn.ID)
+	}
 	h.Renderer.Fragment(w, r, "kiosk-success", map[string]any{
 		"Title":       "Bestellung gebucht!",
 		"Subtitle":    fmt.Sprintf("%dx %s", qty, title),
@@ -129,6 +144,7 @@ func (h *Handler) KioskPlaceOrder(w http.ResponseWriter, r *http.Request) error 
 		"TotalAmount": -txn.Amount,
 		"NewBalance":  booking.NewBalance,
 		"Warning":     booking.NewBalance < settings.WarningLimit,
+		"UndoURL":     undoURL,
 	})
 	return nil
 }

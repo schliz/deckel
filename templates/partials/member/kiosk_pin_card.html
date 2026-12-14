@@ -1,0 +1,31 @@
+{{define "kiosk-pin-card"}}
+<div class="card-body" id="kiosk-pin-card">
+    <h2 class="card-title">Kiosk-PIN</h2>
+    <p class="text-sm text-base-content/60">
+        {{if .HasPin}}Am Kiosk ist eine PIN für dein Konto eingerichtet. Bestellungen für dich erfordern diese PIN.
+        {{else}}Optional: Schütze Bestellungen für dein Konto am Kiosk mit einer PIN aus 4 bis 6 Ziffern.{{end}}
+    </p>
+    <form hx-post="/profile/kiosk-pin" hx-target="#kiosk-pin-card" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]" class="space-y-2">
+        <input type="hidden" name="action" value="set">
+        <div>
+            <label for="kiosk-pin-new" class="label"><span class="label-text">{{if .HasPin}}Neue PIN{{else}}PIN{{end}}</span></label>
+            <input type="password" id="kiosk-pin-new" name="pin" class="input input-bordered w-full" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" required>
+        </div>
+        <div>
+            <label for="kiosk-pin-confirm" class="label"><span class="label-text">PIN bestätigen</span></label>
+            <input type="password" id="kiosk-pin-confirm" name="pin_confirm" class="input input-bordered w-full" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="new-password" required>
+        </div>
+        <div class="card-actions justify-end pt-2">
+            <button type="submit" class="btn btn-primary btn-sm" id="kiosk-pin-save">{{if .HasPin}}PIN ändern{{else}}PIN speichern{{end}}</button>
+        </div>
+    </form>
+    {{if .HasPin}}
+    <form hx-post="/profile/kiosk-pin" hx-target="#kiosk-pin-card" hx-swap="outerHTML" hx-disabled-elt="find button[type=submit]">
+        <input type="hidden" name="action" value="remove">
+        <div class="card-actions justify-end">
+            <button type="submit" class="btn btn-outline btn-error btn-sm" id="kiosk-pin-remove">PIN entfernen</button>
+        </div>
+    </form>
+    {{end}}
+</div>
+{{end}}

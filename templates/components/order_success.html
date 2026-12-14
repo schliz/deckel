@@ -17,9 +17,17 @@
             {{if .Warning}}
             <p class="text-lg font-semibold mt-2">Ausgabelimit erreicht — bitte bald einzahlen!</p>
             {{end}}
-            <button type="button" class="btn btn-outline btn-lg mt-4 border-current text-inherit" data-close-modal autofocus>
-                OK
-            </button>
+            <div class="flex flex-wrap justify-center gap-2 mt-4">
+                {{if .UndoURL}}
+                <button type="button" class="btn btn-ghost btn-lg border-current text-inherit" id="order-undo-btn"
+                    hx-post="{{.UndoURL}}" hx-swap="none" hx-disabled-elt="this" data-close-on-success>
+                    Rückgängig
+                </button>
+                {{end}}
+                <button type="button" class="btn btn-outline btn-lg border-current text-inherit" data-close-modal autofocus>
+                    OK
+                </button>
+            </div>
         </div>
     </div>
     <form method="dialog" class="modal-backdrop"><button type="submit" tabindex="-1" aria-label="Dialog schließen">close</button></form>

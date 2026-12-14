@@ -3,12 +3,19 @@
 {{define "content"}}
 <h1 class="text-2xl font-bold mb-6">Was darf's sein?</h1>
 
+<div id="menu-root">
+<div class="mb-6">
+    <label for="menu-search" class="sr-only">Getränke suchen</label>
+    <input type="search" id="menu-search" placeholder="Getränk suchen…" autocomplete="off" inputmode="search"
+           class="input input-bordered w-full text-lg" data-menu-search="#menu-root">
+</div>
+
 {{range .Categories}}
-<section class="mb-8">
+<section class="mb-8" data-menu-section>
     <h2 class="text-xl font-semibold mb-3">{{.Category.Name}}</h2>
     <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
         {{range .Items}}
-        <a href="/kiosk/items/{{.ID}}/users"
+        <a href="/kiosk/items/{{.ID}}/users" data-item-name="{{.Name}}"
            class="card bg-base-200 shadow-sm hover:shadow-md active:scale-[0.97] transition-all cursor-pointer"
            style="min-height: 5rem; touch-action: manipulation;">
             <div class="card-body p-4 flex flex-col items-center justify-center text-center">
@@ -24,4 +31,7 @@
     </div>
 </section>
 {{end}}
+
+<p class="text-center opacity-70 hidden" data-menu-empty>Keine Treffer.</p>
+</div>
 {{end}}

@@ -161,6 +161,7 @@ func (h *Handler) CreateCustomTransaction(w http.ResponseWriter, r *http.Request
 		"Subtitle":    description,
 		"TotalAmount": amountCents,
 		"Warning":     booking.NewBalance < settings.WarningLimit,
+		"UndoURL":     undoURL(user, booking.Transaction, settings),
 	})
 	return nil
 }

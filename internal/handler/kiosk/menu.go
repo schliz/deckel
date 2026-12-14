@@ -92,7 +92,13 @@ func (h *Handler) KioskUserSelect(w http.ResponseWriter, r *http.Request) error 
 		return fmt.Errorf("kiosk user select: get settings: %w", err)
 	}
 
+	pinUsers, err := store.ListKioskPinUserIDs(ctx, db)
+	if err != nil {
+		return fmt.Errorf("kiosk user select: kiosk pins: %w", err)
+	}
+
 	data := map[string]any{
+		"PinUsers":  pinUsers,
 		"Item":      item,
 		"Users":     filtered,
 		"Settings":  settings,

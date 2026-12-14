@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/schliz/deckel/internal/auth"
 	"github.com/schliz/deckel/internal/handler"
@@ -23,6 +24,8 @@ type ProfilePageData struct {
 	CSRFToken         string
 	ActivePage        string
 	LowBalanceWarning bool
+	Statement         *StatementData
+	KioskPin          KioskPinData
 }
 
 // ProfilePage renders the user profile page.
@@ -35,11 +38,22 @@ func (h *Handler) ProfilePage(w http.ResponseWriter, r *http.Request) error {
 		return fmt.Errorf("profile: get settings: %w", err)
 	}
 
+	hasPin, err := store.HasKioskPin(ctx, h.Store.DB(), user.ID)
+	if err != nil {
+		return fmt.Errorf("profile: kiosk pin: %w", err)
+	}
+	statement, _, _, err := h.buildStatement(r, time.Now().Format("2006-01"))
+	if err != nil {
+		return fmt.Errorf("profile: statement: %w", err)
+	}
+
 	data := ProfilePageData{
 		User:              user,
 		CSRFToken:         middleware.CSRFTokenFromContext(ctx),
 		ActivePage:        "profile",
 		LowBalanceWarning: handler.IsLowBalance(user, settings),
+		Statement:         statement,
+		KioskPin:          KioskPinData{HasPin: hasPin, CSRFToken: middleware.CSRFTokenFromContext(ctx)},
 	}
 
 	h.Renderer.Page(w, r, "member/profile", data)

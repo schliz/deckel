@@ -1,5 +1,5 @@
 {{define "kiosk-success"}}
-<dialog class="modal" aria-labelledby="kiosk-success-title" data-redirect-url="/kiosk" data-redirect-delay="3000">
+<dialog class="modal" aria-labelledby="kiosk-success-title" data-redirect-url="/kiosk" data-redirect-delay="{{if .UndoURL}}8000{{else}}3000{{end}}">
     <div class="modal-box max-w-md text-center {{if .Warning}}bg-warning text-warning-content{{else}}bg-success text-success-content{{end}}">
         <div class="text-5xl mb-4" aria-hidden="true">✓</div>
         <h2 id="kiosk-success-title" class="text-2xl font-bold">{{.Title}}</h2>
@@ -10,7 +10,13 @@
         {{if .Warning}}
         <div class="mt-4 font-semibold">Niedriges Guthaben — bitte bald einzahlen!</div>
         {{end}}
-        <button type="button" class="btn btn-outline btn-lg mt-4 border-current text-inherit" data-close-modal>Fertig</button>
+        <div class="flex flex-wrap justify-center gap-2 mt-4">
+            {{if .UndoURL}}
+            <button type="button" class="btn btn-ghost btn-lg border-current text-inherit" id="kiosk-undo-btn"
+                hx-post="{{.UndoURL}}" hx-swap="none" hx-disabled-elt="this" data-close-on-success>Rückgängig</button>
+            {{end}}
+            <button type="button" class="btn btn-outline btn-lg border-current text-inherit" data-close-modal>Fertig</button>
+        </div>
     </div>
     <form method="dialog" class="modal-backdrop"><button type="submit" tabindex="-1" aria-label="Dialog schließen">close</button></form>
 </dialog>

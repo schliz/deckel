@@ -389,6 +389,84 @@
     reset();
   }
 
+  // --- member/kiosk features ---
+
+  // Menu search: filters items by name inside the root given by data-menu-search.
+  // Items carry data-item-name, sections data-menu-section (hidden when all of
+  // their items are), and data-menu-empty is shown when nothing matches.
+  function applyMenuSearch(input) {
+    var root = $(input.getAttribute('data-menu-search'));
+    if (!root) return;
+    var query = input.value.trim().toLowerCase();
+    var anyVisible = false;
+    $all('[data-item-name]', root).forEach(function (item) {
+      var match = (item.getAttribute('data-item-name') || '').toLowerCase().indexOf(query) !== -1;
+      item.hidden = !match;
+    });
+    $all('[data-menu-section]', root).forEach(function (section) {
+      var visible = $all('[data-item-name]', section).some(function (item) { return !item.hidden; });
+      section.hidden = !visible;
+    });
+    anyVisible = $all('[data-item-name]', root).some(function (item) { return !item.hidden; });
+    var empty = $('[data-menu-empty]', root);
+    if (empty) empty.classList.toggle('hidden', anyVisible || query === '');
+  }
+
+  doc.addEventListener('input', function (evt) {
+    var target = evt.target;
+    if (target instanceof Element && target.matches('[data-menu-search]')) applyMenuSearch(target);
+  });
+
+  // Re-apply an active search after rows were swapped in (e.g. favourites row).
+  doc.addEventListener('htmx:afterSwap', function () {
+    $all('[data-menu-search]').forEach(function (input) {
+      if (input.value.trim() !== '') applyMenuSearch(input);
+    });
+  });
+
+  // Keep every star button of an item in sync after a toggle (the item can
+  // appear in favourites, recent and its category at once).
+  doc.addEventListener('deckel:favoritesChanged', function (evt) {
+    var detail = evt.detail || {};
+    if (detail.item === undefined) return;
+    var fav = detail.favorite === true;
+    $all('[data-fav-item="' + String(detail.item).replace(/[^0-9]/g, '') + '"]').forEach(function (btn) {
+      btn.setAttribute('aria-pressed', String(fav));
+      btn.classList.toggle('text-warning', fav);
+      btn.classList.toggle('text-base-content/50', !fav);
+      var glyph = $('[data-fav-glyph]', btn);
+      if (glyph) glyph.textContent = fav ? '\u2605' : '\u2606';
+    });
+  });
+
+  // Kiosk PIN keypad: touch buttons fill a read-only password input.
+  doc.addEventListener('click', function (evt) {
+    var target = evt.target;
+    if (!(target instanceof Element)) return;
+    var el = target.closest('[data-pin-key], [data-pin-back], [data-pin-clear]');
+    if (!el) return;
+    var root = el.closest('[data-pin-root]');
+    var input = root && $('[data-pin-input]', root);
+    if (!input) return;
+    if (el.hasAttribute('data-pin-key')) {
+      if (input.value.length < 6) input.value += el.getAttribute('data-pin-key');
+    } else if (el.hasAttribute('data-pin-back')) {
+      input.value = input.value.slice(0, -1);
+    } else {
+      input.value = '';
+    }
+  });
+
+  // A rejected PIN is cleared so the next attempt starts empty.
+  doc.addEventListener('htmx:afterRequest', function (evt) {
+    var elt = evt.detail && evt.detail.elt;
+    if (!elt || !elt.querySelector || evt.detail.successful) return;
+    var input = elt.querySelector('[data-pin-input]');
+    if (input) input.value = '';
+  });
+
+  // --- end member/kiosk features ---
+
   // ---------------------------------------------------------------- init
 
   function init() {

@@ -37,4 +37,19 @@
     </div>
   </div>
 </div>
+
+{{if not .User.IsKiosk}}
+<div class="card bg-base-100 shadow-xl max-w-lg mt-6">
+  <div class="card-body" id="statement-card">
+    <h2 class="card-title">Kontoauszug</h2>
+    <div id="statement-block">
+      {{template "statement" .Statement}}
+    </div>
+  </div>
+</div>
+
+<div class="card bg-base-100 shadow-xl max-w-lg mt-6">
+  {{template "kiosk-pin-card" .KioskPin}}
+</div>
+{{end}}
 {{end}}

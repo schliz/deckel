@@ -168,3 +168,9 @@ body[data-kiosk] .btn-circle {
     --depth: 1;
     --noise: 0;
 }
+
+/* --- member/kiosk features --- */
+.pin-lock {
+    font-size: 0.75em;
+}
+/* --- end member/kiosk features --- */

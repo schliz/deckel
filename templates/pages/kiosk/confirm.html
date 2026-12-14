@@ -60,6 +60,30 @@
             </div>
             {{end}}
 
+            {{if .HasPin}}
+            <fieldset class="mb-4" data-pin-root>
+                <legend class="text-center font-semibold mb-2 w-full">PIN eingeben</legend>
+                <label for="kiosk-pin-input" class="sr-only">PIN</label>
+                <input type="password" id="kiosk-pin-input" name="pin" readonly tabindex="-1" inputmode="none" autocomplete="off"
+                       maxlength="6" class="input input-bordered input-lg w-full text-center tracking-widest text-3xl mb-3" data-pin-input aria-describedby="kiosk-pin-hint">
+                <p id="kiosk-pin-hint" class="sr-only">Mit den Zifferntasten eingeben</p>
+                <div class="grid grid-cols-3 gap-2 max-w-xs mx-auto">
+                    <button type="button" class="btn btn-outline btn-lg text-2xl" data-pin-key="1">1</button>
+                    <button type="button" class="btn btn-outline btn-lg text-2xl" data-pin-key="2">2</button>
+                    <button type="button" class="btn btn-outline btn-lg text-2xl" data-pin-key="3">3</button>
+                    <button type="button" class="btn btn-outline btn-lg text-2xl" data-pin-key="4">4</button>
+                    <button type="button" class="btn btn-outline btn-lg text-2xl" data-pin-key="5">5</button>
+                    <button type="button" class="btn btn-outline btn-lg text-2xl" data-pin-key="6">6</button>
+                    <button type="button" class="btn btn-outline btn-lg text-2xl" data-pin-key="7">7</button>
+                    <button type="button" class="btn btn-outline btn-lg text-2xl" data-pin-key="8">8</button>
+                    <button type="button" class="btn btn-outline btn-lg text-2xl" data-pin-key="9">9</button>
+                    <button type="button" class="btn btn-ghost btn-lg text-xl" data-pin-clear aria-label="PIN löschen">C</button>
+                    <button type="button" class="btn btn-outline btn-lg text-2xl" data-pin-key="0">0</button>
+                    <button type="button" class="btn btn-ghost btn-lg text-2xl" data-pin-back aria-label="Letzte Ziffer löschen">⌫</button>
+                </div>
+            </fieldset>
+            {{end}}
+
             <button type="submit" class="btn btn-primary btn-lg btn-block text-xl" id="confirm-btn" data-qty-submit {{if .IsBlocked}}disabled{{end}}>
                 Bestellen
             </button>
