@@ -105,6 +105,13 @@ func changedSettings(old, updated *model.Settings) []string {
 	add("cancellation_minutes", old.CancellationMinutes != updated.CancellationMinutes)
 	add("pagination_size", old.PaginationSize != updated.PaginationSize)
 	add("anonymize_after_months", old.AnonymizeAfterMonths != updated.AnonymizeAfterMonths)
+	add("auto_anonymize_enabled", old.AutoAnonymizeEnabled != updated.AutoAnonymizeEnabled)
+	add("reminder_schedule", old.ReminderSchedule != updated.ReminderSchedule)
+	add("reminder_weekday", old.ReminderWeekday != updated.ReminderWeekday)
+	add("reminder_monthday", old.ReminderMonthday != updated.ReminderMonthday)
+	add("reminder_limit_type", old.ReminderLimitType != updated.ReminderLimitType)
+	add("statement_email_enabled", old.StatementEmailEnabled != updated.StatementEmailEnabled)
+	add("kiosk_hide_balances", old.KioskHideBalances != updated.KioskHideBalances)
 	add("smtp_host", old.SMTPHost != updated.SMTPHost)
 	add("smtp_port", old.SMTPPort != updated.SMTPPort)
 	add("smtp_user", old.SMTPUser != updated.SMTPUser)
@@ -114,6 +121,70 @@ func changedSettings(old, updated *model.Settings) []string {
 	add("email_subject", old.EmailSubject != updated.EmailSubject)
 	add("email_template", old.EmailTemplate != updated.EmailTemplate)
 	return changed
+}
+
+// automationSettings are the settings fields of the "Automatisierung" section.
+type automationSettings struct {
+	AutoAnonymize     bool
+	ReminderSchedule  string
+	ReminderWeekday   int
+	ReminderMonthday  int
+	ReminderLimitType string
+	StatementEmail    bool
+	KioskHideBalances bool
+}
+
+// parseAutomation reads and validates the automation fields. anonymizeMonths
+// and smtpHost come from the same form: auto-anonymization needs a retention
+// period and scheduled mails need an SMTP host.
+func parseAutomation(get func(string) string, anonymizeMonths int, smtpHost string) (automationSettings, error) {
+	a := automationSettings{
+		AutoAnonymize:     get("auto_anonymize_enabled") == "true",
+		ReminderSchedule:  get("reminder_schedule"),
+		ReminderLimitType: get("reminder_limit_type"),
+		StatementEmail:    get("statement_email_enabled") == "true",
+		KioskHideBalances: get("kiosk_hide_balances") == "true",
+	}
+	if a.ReminderSchedule == "" {
+		a.ReminderSchedule = "off"
+	}
+	if a.ReminderLimitType == "" {
+		a.ReminderLimitType = reminders.LimitWarning
+	}
+	switch a.ReminderSchedule {
+	case "off", "weekly", "monthly":
+	default:
+		return a, &handler.ValidationError{Message: "Ungültiger Erinnerungsrhythmus"}
+	}
+	switch a.ReminderLimitType {
+	case reminders.LimitWarning, reminders.LimitHard:
+	default:
+		return a, &handler.ValidationError{Message: "Ungültiges Limit für Erinnerungen"}
+	}
+
+	// The day fields are always stored; an empty field keeps the default.
+	var err error
+	if a.ReminderWeekday, err = atoiDefault(get("reminder_weekday"), 1); err != nil || a.ReminderWeekday < 1 || a.ReminderWeekday > 7 {
+		return a, &handler.ValidationError{Message: "Erinnerungs-Wochentag muss zwischen 1 und 7 liegen"}
+	}
+	if a.ReminderMonthday, err = atoiDefault(get("reminder_monthday"), 1); err != nil || a.ReminderMonthday < 1 || a.ReminderMonthday > 28 {
+		return a, &handler.ValidationError{Message: "Erinnerungs-Tag im Monat muss zwischen 1 und 28 liegen"}
+	}
+
+	if a.AutoAnonymize && anonymizeMonths <= 0 {
+		return a, &handler.ValidationError{Message: "Automatische Anonymisierung benötigt eine Anonymisierungsfrist größer 0"}
+	}
+	if (a.ReminderSchedule != "off" || a.StatementEmail) && strings.TrimSpace(smtpHost) == "" {
+		return a, &handler.ValidationError{Message: "Für geplante E-Mails muss ein SMTP-Host konfiguriert sein"}
+	}
+	return a, nil
+}
+
+func atoiDefault(s string, def int) (int, error) {
+	if strings.TrimSpace(s) == "" {
+		return def, nil
+	}
+	return strconv.Atoi(strings.TrimSpace(s))
 }
 
 // SaveSettings handles POST /admin/settings to update all settings.
@@ -192,6 +263,11 @@ func (h *Handler) SaveSettings(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
+	automation, err := parseAutomation(r.FormValue, anonymizeAfterMonths, smtpHost)
+	if err != nil {
+		return err
+	}
+
 	passwordInput := r.FormValue("smtp_password")
 	clearPassword := r.FormValue("smtp_password_clear") == "true"
 
@@ -212,6 +288,14 @@ func (h *Handler) SaveSettings(w http.ResponseWriter, r *http.Request) error {
 		EmailSubject:         emailSubject,
 		EmailTemplate:        emailTemplate,
 		AnonymizeAfterMonths: anonymizeAfterMonths,
+
+		AutoAnonymizeEnabled:  automation.AutoAnonymize,
+		ReminderSchedule:      automation.ReminderSchedule,
+		ReminderWeekday:       automation.ReminderWeekday,
+		ReminderMonthday:      automation.ReminderMonthday,
+		ReminderLimitType:     automation.ReminderLimitType,
+		StatementEmailEnabled: automation.StatementEmail,
+		KioskHideBalances:     automation.KioskHideBalances,
 	}
 
 	ctx := r.Context()
@@ -297,7 +381,7 @@ func (h *Handler) SendRemindersModal(w http.ResponseWriter, r *http.Request) err
 const reminderTimeout = 15 * time.Minute
 
 // SendReminders validates the request and starts the reminder mailing in a
-// background goroutine; the response returns immediately. The result is logged
+// background task; the response returns immediately. The result is logged
 // and written to the audit log.
 func (h *Handler) SendReminders(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
@@ -335,11 +419,11 @@ func (h *Handler) SendReminders(w http.ResponseWriter, r *http.Request) error {
 		return fmt.Errorf("send reminders: audit: %w", err)
 	}
 
-	// The request context is cancelled when the response is written.
-	bgCtx := context.WithoutCancel(ctx)
+	// The request context is cancelled when the response is written, so the
+	// mailing runs on the Base's background context (cancelled at shutdown).
 	st := h.Store
-	go func() {
-		bgCtx, cancel := context.WithTimeout(bgCtx, reminderTimeout)
+	h.Go(func(root context.Context) {
+		bgCtx, cancel := context.WithTimeout(root, reminderTimeout)
 		defer cancel()
 
 		sent, failed, err := reminders.SendTo(bgCtx, reminders.NewMailer(settings), settings, rcpts)
@@ -350,10 +434,13 @@ func (h *Handler) SendReminders(w http.ResponseWriter, r *http.Request) error {
 		} else {
 			slog.Info("reminders: run finished", "type", limitType, "sent", sent, "failed", failed)
 		}
-		if err := audit(bgCtx, st.DB(), user, "reminders.send_finished", "", 0, details); err != nil {
+		// The result must be recorded even if the run was cancelled.
+		actx, acancel := context.WithTimeout(context.WithoutCancel(bgCtx), 10*time.Second)
+		defer acancel()
+		if err := audit(actx, st.DB(), user, "reminders.send_finished", "", 0, details); err != nil {
 			slog.Error("reminders: audit result", "error", err)
 		}
-	}()
+	})
 
 	handler.Trigger(w, handler.EventCloseModal)
 	h.Renderer.Fragment(w, r, "toast", map[string]string{

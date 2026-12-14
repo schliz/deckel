@@ -1,0 +1,17 @@
+{{define "bulk-deposit-result"}}
+<div class="alert {{if .Failures}}alert-warning{{else}}alert-success{{end}} mb-4" role="status">
+    <div>
+        <p class="font-semibold">
+            {{.Count}} Einzahlung{{if ne .Count 1}}en{{end}} gebucht, Summe {{formatCents .TotalCents}}.
+        </p>
+        {{if .Replayed}}<p class="text-sm">{{.Replayed}} Zeile{{if ne .Replayed 1}}n{{end}} waren bereits gebucht und wurden nicht erneut gebucht.</p>{{end}}
+        {{if .Failures}}
+        <p class="text-sm mt-1">Nicht gebucht:</p>
+        <ul class="list-disc ml-5 text-sm">
+            {{range .Failures}}<li>{{.Name}}: {{.Reason}}</li>{{end}}
+        </ul>
+        {{end}}
+        <p class="text-sm mt-1"><a class="link" href="/admin/deposits">Neue Eingabe starten</a></p>
+    </div>
+</div>
+{{end}}

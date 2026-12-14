@@ -78,7 +78,10 @@ func loadSettings(ctx context.Context, db DBTX) (*model.Settings, error) {
 		       cancellation_minutes, pagination_size,
 		       smtp_host, smtp_port, smtp_user, smtp_password, smtp_from,
 		       smtp_from_name, email_subject, email_template, updated_at,
-		       anonymize_after_months
+		       anonymize_after_months,
+		       auto_anonymize_enabled, reminder_schedule, reminder_weekday,
+		       reminder_monthday, reminder_limit_type, statement_email_enabled,
+		       kiosk_hide_balances
 		FROM settings WHERE id = 1`).Scan(
 		&s.ID, &s.WarningLimit, &s.HardSpendingLimit, &s.HardLimitEnabled,
 		&s.CustomTxMin, &s.CustomTxMax, &s.MaxItemQuantity,
@@ -86,6 +89,9 @@ func loadSettings(ctx context.Context, db DBTX) (*model.Settings, error) {
 		&s.SMTPHost, &s.SMTPPort, &s.SMTPUser, &s.SMTPPassword, &s.SMTPFrom,
 		&s.SMTPFromName, &s.EmailSubject, &s.EmailTemplate, &s.UpdatedAt,
 		&s.AnonymizeAfterMonths,
+		&s.AutoAnonymizeEnabled, &s.ReminderSchedule, &s.ReminderWeekday,
+		&s.ReminderMonthday, &s.ReminderLimitType, &s.StatementEmailEnabled,
+		&s.KioskHideBalances,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("get settings: %w", err)
@@ -114,6 +120,13 @@ func UpdateSettings(ctx context.Context, db DBTX, s *model.Settings) error {
 			email_subject = $15,
 			email_template = $16,
 			anonymize_after_months = $17,
+			auto_anonymize_enabled = $18,
+			reminder_schedule = $19,
+			reminder_weekday = $20,
+			reminder_monthday = $21,
+			reminder_limit_type = $22,
+			statement_email_enabled = $23,
+			kiosk_hide_balances = $24,
 			updated_at = NOW()
 		WHERE id = 1`,
 		s.WarningLimit, s.HardSpendingLimit, s.HardLimitEnabled,
@@ -122,6 +135,9 @@ func UpdateSettings(ctx context.Context, db DBTX, s *model.Settings) error {
 		s.SMTPHost, s.SMTPPort, s.SMTPUser, s.SMTPPassword, s.SMTPFrom,
 		s.SMTPFromName, s.EmailSubject, s.EmailTemplate,
 		s.AnonymizeAfterMonths,
+		s.AutoAnonymizeEnabled, s.ReminderSchedule, s.ReminderWeekday,
+		s.ReminderMonthday, s.ReminderLimitType, s.StatementEmailEnabled,
+		s.KioskHideBalances,
 	)
 	InvalidateSettingsCache()
 	if err != nil {

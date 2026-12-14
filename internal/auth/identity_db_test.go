@@ -2,26 +2,16 @@ package auth
 
 import (
 	"context"
-	"os"
 	"testing"
 
-	"github.com/jackc/pgx/v5/pgxpool"
-
 	"github.com/schliz/deckel/internal/store"
+	"github.com/schliz/deckel/internal/testdb"
 )
 
-// Requires a migrated database: DECKEL_TEST_DATABASE_URL (skipped when unset).
+// Needs DECKEL_TEST_DATABASE_URL (skipped when unset); testdb applies migrations.
 func TestResolveUserSubjectBinding(t *testing.T) {
-	url := os.Getenv("DECKEL_TEST_DATABASE_URL")
-	if url == "" {
-		t.Skip("DECKEL_TEST_DATABASE_URL not set")
-	}
+	pool := testdb.New(t)
 	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, url)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer pool.Close()
 
 	const e1, e2, e3 = "ident-a@test.invalid", "ident-b@test.invalid", "ident-c@test.invalid"
 	cleanup := func() {

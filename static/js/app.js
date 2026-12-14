@@ -485,3 +485,25 @@
     init();
   }
 })();
+
+// --- admin features ---
+(function () {
+  'use strict';
+
+  // Quick-amount buttons ([data-quick-amount="10"] [data-quick-target="#input"])
+  // fill the target amount input with "10,00".
+  document.addEventListener('click', function (evt) {
+    var target = evt.target;
+    if (!(target instanceof Element)) return;
+    var button = target.closest('[data-quick-amount]');
+    if (!button) return;
+    var input = document.querySelector(button.getAttribute('data-quick-target') || '');
+    var euros = parseInt(button.getAttribute('data-quick-amount'), 10);
+    if (!(input instanceof HTMLInputElement) || isNaN(euros)) return;
+    input.value = euros + ',00';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    input.focus();
+  });
+})();
+// --- end admin features ---

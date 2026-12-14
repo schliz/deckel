@@ -174,3 +174,6 @@ body[data-kiosk] .btn-circle {
     font-size: 0.75em;
 }
 /* --- end member/kiosk features --- */
+/* --- admin features --- */
+/* (no custom rules needed yet: the admin pages use DaisyUI/Tailwind utilities only) */
+/* --- end admin features --- */

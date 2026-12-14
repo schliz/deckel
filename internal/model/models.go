@@ -93,4 +93,15 @@ type Settings struct {
 	EmailTemplate        string
 	UpdatedAt            time.Time
 	AnonymizeAfterMonths int
+
+	// Automation (background jobs). All off by default.
+	AutoAnonymizeEnabled  bool
+	ReminderSchedule      string // "off", "weekly" or "monthly"
+	ReminderWeekday       int    // 1 (Monday) .. 7 (Sunday)
+	ReminderMonthday      int    // 1 .. 28
+	ReminderLimitType     string // "warning" or "hard"
+	StatementEmailEnabled bool
+
+	// KioskHideBalances hides balances on the kiosk (privacy mode).
+	KioskHideBalances bool
 }

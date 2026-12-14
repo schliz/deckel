@@ -1,13 +1,15 @@
 {{define "kiosk-success"}}
 <dialog class="modal" aria-labelledby="kiosk-success-title" data-redirect-url="/kiosk" data-redirect-delay="{{if .UndoURL}}8000{{else}}3000{{end}}">
-    <div class="modal-box max-w-md text-center {{if .Warning}}bg-warning text-warning-content{{else}}bg-success text-success-content{{end}}">
+    <div class="modal-box max-w-md text-center {{if and .Warning (not .HideBalance)}}bg-warning text-warning-content{{else}}bg-success text-success-content{{end}}">
         <div class="text-5xl mb-4" aria-hidden="true">✓</div>
         <h2 id="kiosk-success-title" class="text-2xl font-bold">{{.Title}}</h2>
         <p class="text-xl mt-2">{{.UserName}}</p>
         <p class="text-lg">{{.Subtitle}}</p>
         <p class="text-2xl font-bold mt-2">{{formatCents .TotalAmount}}</p>
+        {{if not .HideBalance}}
         <p class="text-sm mt-2">Neues Guthaben: {{formatCents .NewBalance}}</p>
-        {{if .Warning}}
+        {{end}}
+        {{if and .Warning (not .HideBalance)}}
         <div class="mt-4 font-semibold">Niedriges Guthaben — bitte bald einzahlen!</div>
         {{end}}
         <div class="flex flex-wrap justify-center gap-2 mt-4">

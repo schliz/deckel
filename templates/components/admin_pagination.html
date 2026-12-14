@@ -1,0 +1,41 @@
+{{/* Pagination that keeps filter state: .Query is the encoded query string
+     (without page) and may be empty. */}}
+{{define "admin-pagination"}}
+{{$target := .Target}}
+{{$base := .BaseURL}}
+{{$q := .Query}}
+<div class="flex justify-center mt-6">
+    <nav class="join" aria-label="Seitennavigation">
+        {{if gt .Page 1}}
+        <button type="button" class="join-item btn btn-sm"
+            hx-get="{{$base}}?{{if $q}}{{$q}}&{{end}}page={{sub .Page 1}}"
+            hx-target="{{$target}}" hx-push-url="true" aria-label="Vorherige Seite">«</button>
+        {{else}}
+        <button type="button" class="join-item btn btn-sm btn-disabled" disabled aria-label="Vorherige Seite">«</button>
+        {{end}}
+
+        {{$current := .Page}}
+        {{$total := .TotalPages}}
+        {{range seq $total}}
+            {{$p := add . 1}}
+            {{if eq $p $current}}
+            <button type="button" class="join-item btn btn-sm btn-active" aria-current="page">{{$p}}</button>
+            {{else if or (le $p 2) (ge $p (sub $total 1)) (and (ge $p (sub $current 1)) (le $p (add $current 1)))}}
+            <button type="button" class="join-item btn btn-sm"
+                hx-get="{{$base}}?{{if $q}}{{$q}}&{{end}}page={{$p}}"
+                hx-target="{{$target}}" hx-push-url="true">{{$p}}</button>
+            {{else if or (eq $p 3) (eq $p (sub $total 2))}}
+            <button type="button" class="join-item btn btn-sm btn-disabled" disabled>…</button>
+            {{end}}
+        {{end}}
+
+        {{if lt .Page .TotalPages}}
+        <button type="button" class="join-item btn btn-sm"
+            hx-get="{{$base}}?{{if $q}}{{$q}}&{{end}}page={{add .Page 1}}"
+            hx-target="{{$target}}" hx-push-url="true" aria-label="Nächste Seite">»</button>
+        {{else}}
+        <button type="button" class="join-item btn btn-sm btn-disabled" disabled aria-label="Nächste Seite">»</button>
+        {{end}}
+    </nav>
+</div>
+{{end}}

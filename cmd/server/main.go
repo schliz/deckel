@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
@@ -25,6 +26,7 @@ import (
 	"github.com/schliz/deckel/internal/handler/kiosk"
 	"github.com/schliz/deckel/internal/handler/member"
 	"github.com/schliz/deckel/internal/handler/shared"
+	"github.com/schliz/deckel/internal/jobs"
 	"github.com/schliz/deckel/internal/render"
 	"github.com/schliz/deckel/internal/router"
 	"github.com/schliz/deckel/internal/store"
@@ -134,6 +136,16 @@ func run() error {
 		IdleTimeout:       120 * time.Second,
 	}
 
+	// Background jobs (auto-anonymization, scheduled reminders, statements).
+	jobsCtx, cancelJobs := context.WithCancel(context.Background())
+	defer cancelJobs()
+	var jobsWG sync.WaitGroup
+	jobsWG.Add(1)
+	go func() {
+		defer jobsWG.Done()
+		jobs.New(s, cfg.Organization).Run(jobsCtx)
+	}()
+
 	quit := make(chan os.Signal, 1)
 	signal.Notify(quit, syscall.SIGTERM, syscall.SIGINT)
 
@@ -147,6 +159,8 @@ func run() error {
 
 	select {
 	case err := <-serveErr:
+		cancelJobs()
+		jobsWG.Wait()
 		return fmt.Errorf("server error: %w", err)
 	case sig := <-quit:
 		slog.Info("received signal, shutting down", "signal", sig.String())
@@ -154,8 +168,24 @@ func run() error {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(ctx); err != nil {
-		return fmt.Errorf("server shutdown: %w", err)
+	// Stop the scheduler (a running job observes the cancellation) while the
+	// HTTP server drains; then wait for in-flight async work (reminder mails),
+	// all bounded by the shutdown deadline.
+	cancelJobs()
+	shutdownErr := srv.Shutdown(ctx)
+
+	jobsDone := make(chan struct{})
+	go func() { jobsWG.Wait(); close(jobsDone) }()
+	select {
+	case <-jobsDone:
+	case <-ctx.Done():
+		slog.Warn("shutdown deadline reached while background jobs were running")
+	}
+	if err := h.WaitBackground(ctx); err != nil {
+		slog.Warn("shutdown deadline reached while background tasks were running")
+	}
+	if shutdownErr != nil {
+		return fmt.Errorf("server shutdown: %w", shutdownErr)
 	}
 	slog.Info("server stopped gracefully")
 	return nil

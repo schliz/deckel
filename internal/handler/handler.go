@@ -1,10 +1,12 @@
 package handler
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sync"
 
 	"github.com/schliz/deckel/internal/auth"
 	"github.com/schliz/deckel/internal/config"
@@ -22,6 +24,43 @@ type Base struct {
 	Store    *store.Store
 	Renderer *render.Renderer
 	Config   *config.Config
+
+	bgOnce   sync.Once
+	bgCtx    context.Context
+	bgCancel context.CancelFunc
+	bgWG     sync.WaitGroup
+}
+
+func (b *Base) bgInit() {
+	b.bgOnce.Do(func() { b.bgCtx, b.bgCancel = context.WithCancel(context.Background()) })
+}
+
+// Go runs fn in a background goroutine tracked by the Base. The context passed
+// to fn is cancelled when WaitBackground gives up, so tasks should honour it.
+// Use this instead of a bare goroutine for work that outlives the request.
+func (b *Base) Go(fn func(ctx context.Context)) {
+	b.bgInit()
+	b.bgWG.Add(1)
+	go func() {
+		defer b.bgWG.Done()
+		fn(b.bgCtx)
+	}()
+}
+
+// WaitBackground waits for tasks started with Go. If ctx ends first, the
+// tasks' context is cancelled, ctx.Err() is returned, and the tasks are given
+// no further time.
+func (b *Base) WaitBackground(ctx context.Context) error {
+	b.bgInit()
+	done := make(chan struct{})
+	go func() { b.bgWG.Wait(); close(done) }()
+	select {
+	case <-done:
+		return nil
+	case <-ctx.Done():
+		b.bgCancel()
+		return ctx.Err()
+	}
 }
 
 // Ledger returns the booking service backed by the store.

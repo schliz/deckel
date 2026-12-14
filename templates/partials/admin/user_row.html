@@ -7,6 +7,7 @@
     <td class="text-right {{if lt $u.Balance 0}}text-error{{else}}text-success{{end}}">
         {{if $u.IsKiosk}}—{{else}}{{formatCents $u.Balance}}{{end}}
     </td>
+    <td>{{formatDate $u.CreatedAt}}</td>
     <td>
         {{if $u.IsKiosk}}
         <span class="text-xs opacity-50">—</span>

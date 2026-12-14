@@ -21,7 +21,12 @@
        data-name="{{.FullName}}"
        style="min-height: 4rem; touch-action: manipulation;">
         <div class="card-body p-4 flex flex-col items-center justify-center text-center">
-            <span class="font-semibold text-lg">{{.FullName}}{{if index $.PinUsers .ID}} <span class="pin-lock" role="img" aria-label="PIN-geschützt" title="PIN-geschützt">🔒</span>{{end}}</span>
+            <span class="font-semibold text-lg">{{.FullName}}{{if and $.PinUsers (index $.PinUsers .ID)}} <span class="pin-lock" role="img" aria-label="PIN-geschützt" title="PIN-geschützt">🔒</span>{{end}}</span>
+            {{if $.Settings.KioskHideBalances}}
+                {{if and $.Settings.HardLimitEnabled (not .SpendingLimitDisabled) (le .Balance (negInt64 $.Settings.HardSpendingLimit))}}
+                    <span class="badge badge-warning badge-sm mt-1">gesperrt</span>
+                {{end}}
+            {{else}}
             <span class="text-sm {{if lt .Balance 0}}text-error{{else}}text-success{{end}}">
                 {{formatCents .Balance}}
             </span>
@@ -29,6 +34,7 @@
                 {{if le .Balance (negInt64 $.Settings.HardSpendingLimit)}}
                     <span class="badge badge-warning badge-sm mt-1">Limit erreicht</span>
                 {{end}}
+            {{end}}
             {{end}}
         </div>
     </a>

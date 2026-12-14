@@ -145,6 +145,8 @@ func (h *Handler) KioskPlaceOrder(w http.ResponseWriter, r *http.Request) error 
 		"NewBalance":  booking.NewBalance,
 		"Warning":     booking.NewBalance < settings.WarningLimit,
 		"UndoURL":     undoURL,
+		// Kiosk privacy mode: the dialog is visible to everyone at the bar.
+		"HideBalance": settings.KioskHideBalances,
 	})
 	return nil
 }

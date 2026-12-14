@@ -78,6 +78,79 @@
             </div>
         </div>
 
+        <!-- Automation -->
+        <div class="card bg-base-200 shadow-sm mb-4" id="automation-settings">
+            <div class="card-body p-4 space-y-4">
+                <h2 class="card-title text-lg">Automatisierung</h2>
+                <p class="text-sm text-base-content/60">
+                    Geplante Aufgaben laufen im Hintergrund (Prüfung alle 15 Minuten, höchstens einmal pro Zeitraum).
+                    Standardmäßig ist alles ausgeschaltet. Geplante E-Mails benötigen einen SMTP-Host.
+                </p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <fieldset class="fieldset sm:col-span-2">
+                        <label class="label cursor-pointer justify-start gap-2" for="s-auto_anonymize_enabled">
+                            <input type="checkbox" id="s-auto_anonymize_enabled" name="auto_anonymize_enabled" value="true"
+                                class="toggle toggle-primary toggle-sm" {{if .Settings.AutoAnonymizeEnabled}}checked{{end}}>
+                            <span>Automatisch anonymisieren (täglich, nach der oben eingestellten Frist)</span>
+                        </label>
+                    </fieldset>
+                    <fieldset class="fieldset">
+                        <label class="label" for="s-reminder_schedule">Erinnerungsmails</label>
+                        <select id="s-reminder_schedule" name="reminder_schedule" class="select select-sm w-full">
+                            <option value="off" {{if eq .Settings.ReminderSchedule "off"}}selected{{end}}>Aus</option>
+                            <option value="weekly" {{if eq .Settings.ReminderSchedule "weekly"}}selected{{end}}>Wöchentlich</option>
+                            <option value="monthly" {{if eq .Settings.ReminderSchedule "monthly"}}selected{{end}}>Monatlich</option>
+                        </select>
+                    </fieldset>
+                    <fieldset class="fieldset">
+                        <label class="label" for="s-reminder_limit_type">Erinnern bei</label>
+                        <select id="s-reminder_limit_type" name="reminder_limit_type" class="select select-sm w-full">
+                            <option value="warning" {{if eq .Settings.ReminderLimitType "warning"}}selected{{end}}>Unter Warnlimit</option>
+                            <option value="hard" {{if eq .Settings.ReminderLimitType "hard"}}selected{{end}}>Unter Ausgabelimit</option>
+                        </select>
+                    </fieldset>
+                    <fieldset class="fieldset">
+                        <label class="label" for="s-reminder_weekday">Wochentag (bei wöchentlich)</label>
+                        <select id="s-reminder_weekday" name="reminder_weekday" class="select select-sm w-full">
+                            <option value="1" {{if eq .Settings.ReminderWeekday 1}}selected{{end}}>Montag</option>
+                            <option value="2" {{if eq .Settings.ReminderWeekday 2}}selected{{end}}>Dienstag</option>
+                            <option value="3" {{if eq .Settings.ReminderWeekday 3}}selected{{end}}>Mittwoch</option>
+                            <option value="4" {{if eq .Settings.ReminderWeekday 4}}selected{{end}}>Donnerstag</option>
+                            <option value="5" {{if eq .Settings.ReminderWeekday 5}}selected{{end}}>Freitag</option>
+                            <option value="6" {{if eq .Settings.ReminderWeekday 6}}selected{{end}}>Samstag</option>
+                            <option value="7" {{if eq .Settings.ReminderWeekday 7}}selected{{end}}>Sonntag</option>
+                        </select>
+                    </fieldset>
+                    <fieldset class="fieldset">
+                        <label class="label" for="s-reminder_monthday">Tag im Monat (bei monatlich, 1–28)</label>
+                        <input id="s-reminder_monthday" type="number" name="reminder_monthday" min="1" max="28"
+                            value="{{.Settings.ReminderMonthday}}" class="input input-sm w-full">
+                    </fieldset>
+                    <fieldset class="fieldset sm:col-span-2">
+                        <label class="label cursor-pointer justify-start gap-2" for="s-statement_email_enabled">
+                            <input type="checkbox" id="s-statement_email_enabled" name="statement_email_enabled" value="true"
+                                class="toggle toggle-primary toggle-sm" {{if .Settings.StatementEmailEnabled}}checked{{end}}>
+                            <span>Monatlichen Kontoauszug per E-Mail senden (am 1. für den Vormonat)</span>
+                        </label>
+                    </fieldset>
+                </div>
+            </div>
+        </div>
+
+        <!-- Kiosk privacy -->
+        <div class="card bg-base-200 shadow-sm mb-4">
+            <div class="card-body p-4 space-y-4">
+                <h2 class="card-title text-lg">Kiosk</h2>
+                <fieldset class="fieldset">
+                    <label class="label cursor-pointer justify-start gap-2" for="s-kiosk_hide_balances">
+                        <input type="checkbox" id="s-kiosk_hide_balances" name="kiosk_hide_balances" value="true"
+                            class="toggle toggle-primary toggle-sm" {{if .Settings.KioskHideBalances}}checked{{end}}>
+                        <span>Guthaben am Kiosk ausblenden</span>
+                    </label>
+                </fieldset>
+            </div>
+        </div>
+
         <!-- SMTP settings -->
         <div class="card bg-base-200 shadow-sm mb-4">
             <div class="card-body p-4 space-y-4">
