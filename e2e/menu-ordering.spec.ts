@@ -5,19 +5,19 @@ test.describe('Menu & Ordering', () => {
     await page.goto('/');
 
     // Expect both categories visible
-    await expect(page.getByText('Getränke')).toBeVisible();
-    await expect(page.getByText('Snacks')).toBeVisible();
+    await expect(page.locator('#menu-categories').getByText('Getränke', { exact: true })).toBeVisible();
+    await expect(page.locator('#menu-categories').getByText('Snacks', { exact: true })).toBeVisible();
 
     // Expect items with correct Helfer prices
-    const bierRow = page.locator('li.list-row', { hasText: 'Bier' });
+    const bierRow = page.locator('#menu-categories li.list-row', { hasText: 'Bier' });
     await expect(bierRow).toBeVisible();
     await expect(bierRow).toContainText('2,00');
 
-    const mateRow = page.locator('li.list-row', { hasText: 'Mate' });
+    const mateRow = page.locator('#menu-categories li.list-row', { hasText: 'Mate' });
     await expect(mateRow).toBeVisible();
     await expect(mateRow).toContainText('2,00');
 
-    const chipsRow = page.locator('li.list-row', { hasText: 'Chips' });
+    const chipsRow = page.locator('#menu-categories li.list-row', { hasText: 'Chips' });
     await expect(chipsRow).toBeVisible();
     await expect(chipsRow).toContainText('1,50');
   });
@@ -26,7 +26,7 @@ test.describe('Menu & Ordering', () => {
     await page.goto('/');
 
     // Click on the Bier menu item to open order modal
-    const bierRow = page.locator('li.list-row', { hasText: 'Bier' });
+    const bierRow = page.locator('#menu-categories li.list-row', { hasText: 'Bier' });
     await bierRow.click();
 
     // Wait for modal to become visible
@@ -79,7 +79,7 @@ test.describe('Menu & Ordering', () => {
     const initialTheme = await html.getAttribute('data-theme');
 
     // Click the theme toggle button
-    const themeToggle = page.locator('[onclick="toggleTheme()"]');
+    const themeToggle = page.locator('#theme-toggle');
     await themeToggle.click();
 
     const newTheme = await html.getAttribute('data-theme');

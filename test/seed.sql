@@ -72,3 +72,12 @@ ON CONFLICT (id) DO NOTHING;
 
 SELECT setval('users_id_seq',        (SELECT COALESCE(MAX(id), 0) FROM users));
 SELECT setval('transactions_id_seq', (SELECT COALESCE(MAX(id), 0) FROM transactions));
+
+-- Spending-limit / kiosk privacy probe: inactive user with a zero balance and
+-- no transactions. kiosk-probe.spec.ts activates it through the admin UI so the
+-- rank totals asserted by rank-exclusion.spec.ts stay untouched.
+INSERT INTO users (id, email, full_name, given_name, family_name, is_active) VALUES
+    (910, 'limit-probe@test.example', 'Limit Probe', 'Limit', 'Probe', false)
+ON CONFLICT (id) DO NOTHING;
+
+SELECT setval('users_id_seq', (SELECT COALESCE(MAX(id), 0) FROM users));

@@ -54,8 +54,11 @@ root filesystem with a tmpfs on `/tmp`.
 # Build CSS (requires Node.js + npm, one-time: npm install)
 make css
 
-# Run the Go server (requires DECKEL_DATABASE_URL)
-go build -o deckel ./cmd/server && ./deckel
+# Run the Go server (requires DECKEL_DATABASE_URL; DECKEL_DEV_MODE=true skips the proxy secret.
+# Without oauth2-proxy, send X-Forwarded-Email/-Groups headers yourself, e.g. with curl.
+# Set DECKEL_TEMPLATE_DIR=./templates DECKEL_STATIC_DIR=./static to hot-reload from disk instead
+# of the embedded assets.)
+go build -o deckel ./cmd/server && DECKEL_DEV_MODE=true DECKEL_DATABASE_URL="postgres://deckel:deckel@localhost:5432/deckel?sslmode=disable" ./deckel
 
 # Unit tests, lint, vulnerability scan (lint/vuln need golangci-lint / govulncheck installed)
 make test lint vuln

@@ -33,7 +33,7 @@ test.describe('Admin Anonymisierung (DSGVO)', () => {
     await expect(row).toContainText('Old Anon User');
 
     const balanceCell = row.locator('td').nth(2);
-    await expect(balanceCell).toHaveText(/5,00 EUR/);
+    await expect(balanceCell).toHaveText(/5,00\s€/);
   });
 
   test('Anonymisierungs-Modal zeigt fällige Zahlen und führt den Lauf aus', async ({ page }) => {
@@ -62,7 +62,7 @@ test.describe('Admin Anonymisierung (DSGVO)', () => {
   test('Admin-Transaktionsliste zeigt anonymisierte Zeilen, frische Zeile bleibt zugeordnet', async ({ page }) => {
     // The four anonymized rows are 37 months old — the oldest rows in the
     // whole table by a wide margin — so under `ORDER BY created_at DESC`
-    // they (plus the fresh -2,00 EUR row for the same user, seeded before
+    // they (plus the fresh -2,00 row for the same user, seeded before
     // any test ran) sit at the very tail of the paginated list. Jump past
     // the end; the handler clamps to the actual last page.
     await page.goto('/admin/transactions?page=999999');
@@ -86,7 +86,7 @@ test.describe('Admin Anonymisierung (DSGVO)', () => {
         if (text.includes('Anonymisiert')) {
           anonymizedBadgeCount++;
         }
-        if (text.includes('Old Anon User') && text.includes('-2,00 EUR')) {
+        if (text.includes('Old Anon User') && text.includes('-2,00')) {
           sawFreshOldAnonUserRow = true;
         }
       }
@@ -102,7 +102,7 @@ test.describe('Admin Anonymisierung (DSGVO)', () => {
     const row = page.locator('#user-row-901');
     await expect(row).toBeVisible();
     const balanceCell = row.locator('td').nth(2);
-    await expect(balanceCell).toHaveText(/5,00 EUR/);
+    await expect(balanceCell).toHaveText(/5,00\s€/);
   });
 
   test('Transaktionsansicht zeigt Anfangsbestand nach dem Lauf', async ({ page }) => {
@@ -120,7 +120,7 @@ test.describe('Admin Anonymisierung (DSGVO)', () => {
     await expect(list).not.toContainText('Einzahlung');
     await expect(list).not.toContainText('Mate');
 
-    // ...only the fresh -2,00 EUR Bier purchase remains as a regular row.
+    // ...only the fresh -2,00 Bier purchase remains as a regular row.
     await expect(list.locator('tr', { hasText: 'Bier' })).toHaveCount(1);
 
     // ...plus the synthetic carryover row from the anonymized rows.

@@ -38,7 +38,7 @@ test.describe('Admin Menu Management', () => {
     await nameInput.fill('Umbenannt');
 
     // Click confirm button
-    const confirmBtn = page.locator('[hx-post*="/admin/categories/"][hx-post*="/update"]');
+    const confirmBtn = page.locator('#modal dialog[open] .modal-box button[type="submit"]');
     await confirmBtn.click();
 
     // Expect the renamed category in the list
@@ -91,7 +91,7 @@ test.describe('Admin Menu Management', () => {
     await nameInput.fill('Bearbeitetes Getränk');
 
     // Click confirm
-    const confirmBtn = page.locator('[hx-post*="/admin/items/"][hx-post*="/update"]');
+    const confirmBtn = page.locator('#modal dialog[open] .modal-box button[type="submit"]');
     await confirmBtn.click();
 
     // Expect the updated item name in the list
