@@ -80,3 +80,17 @@ export async function watchCsp(page: Page): Promise<() => Promise<string[]>> {
     return [...violations, ...fromEvents];
   };
 }
+
+/**
+ * Cancels the newest open kiosk booking of `userName` under "Letzte Buchungen"
+ * (the success dialog deliberately has no undo button).
+ */
+export async function kioskCancelLatest(page: Page, userName: string) {
+  await page.goto('/kiosk/history');
+  const row = page.locator('#kiosk-history-list li.list-row', { hasText: userName })
+    .filter({ has: page.locator('button', { hasText: 'Stornieren' }) }).first();
+  await row.locator('button', { hasText: 'Stornieren' }).click();
+  const dialog = page.locator('#modal dialog[open]');
+  await dialog.locator('button.btn-error', { hasText: 'Stornieren' }).click();
+  await expect(page.locator('#modal dialog[open]')).toHaveCount(0);
+}

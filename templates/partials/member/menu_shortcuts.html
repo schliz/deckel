@@ -1,9 +1,9 @@
 {{/* Favoriten and Zuletzt bestellt rows above the categories. */}}
 {{define "menu-favorites"}}
 {{if .Favorites}}
-<section class="mb-8" data-menu-section aria-labelledby="favorites-heading">
-    <ul class="list bg-base-200 rounded-box shadow-sm">
-        <li id="favorites-heading" class="p-4 pb-2 text-xs text-base-content/60 tracking-wide uppercase font-semibold">Favoriten</li>
+<section class="mb-6" data-menu-section aria-labelledby="favorites-heading">
+    <ul class="list tap-list bg-base-200 rounded-box">
+        <li id="favorites-heading" class="list-heading">Favoriten</li>
         {{range .Favorites}}
         {{template "menu-item-row" (map "Item" . "Blocked" $.IsBlocked "Barteamer" $.User.IsBarteamer "Fav" true)}}
         {{end}}
@@ -14,9 +14,9 @@
 
 {{define "menu-recent"}}
 {{if .Recent}}
-<section class="mb-8" data-menu-section aria-labelledby="recent-heading">
-    <ul class="list bg-base-200 rounded-box shadow-sm">
-        <li id="recent-heading" class="p-4 pb-2 text-xs text-base-content/60 tracking-wide uppercase font-semibold">Zuletzt bestellt</li>
+<section class="mb-6" data-menu-section aria-labelledby="recent-heading">
+    <ul class="list tap-list bg-base-200 rounded-box">
+        <li id="recent-heading" class="list-heading">Zuletzt bestellt</li>
         {{range .Recent}}
         {{template "menu-item-row" (map "Item" . "Blocked" $.IsBlocked "Barteamer" $.User.IsBarteamer "Fav" (index $.FavIDs .ID))}}
         {{end}}

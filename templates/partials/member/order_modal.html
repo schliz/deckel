@@ -1,6 +1,6 @@
 {{define "order-modal"}}
 <dialog class="modal" aria-labelledby="order-modal-title">
-    <div class="modal-box max-w-sm">
+    <div class="modal-box sm:max-w-sm">
         <h3 id="order-modal-title" class="font-bold text-lg">{{.Item.Name}}</h3>
 
         <p class="text-sm text-base-content/60">
@@ -14,11 +14,11 @@
 
             <div class="flex items-center justify-between mt-4">
                 <div class="join">
-                    <button type="button" class="btn btn-outline join-item" data-qty-step="-1" aria-label="Menge verringern">−</button>
+                    <button type="button" class="btn btn-outline btn-square join-item" data-qty-step="-1" aria-label="Menge verringern">−</button>
                     <label for="order-qty" class="sr-only">Menge</label>
                     <input type="number" id="order-qty" name="quantity" value="1" min="1" max="{{.MaxQuantity}}" step="1" inputmode="numeric" required
                         class="input join-item w-16 text-center" data-qty-input>
-                    <button type="button" class="btn btn-outline join-item" data-qty-step="1" aria-label="Menge erhöhen">+</button>
+                    <button type="button" class="btn btn-outline btn-square join-item" data-qty-step="1" aria-label="Menge erhöhen">+</button>
                 </div>
                 <span class="text-lg font-semibold" id="order-total" data-qty-total aria-live="polite">{{if .User.IsBarteamer}}{{formatCents .Item.PriceBarteamer}}{{else}}{{formatCents .Item.PriceHelfer}}{{end}}</span>
             </div>

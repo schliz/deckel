@@ -1,5 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
-import { editSettings, roleContext, setLimits } from './helpers';
+import { editSettings, kioskCancelLatest, roleContext, setLimits } from './helpers';
 
 // Spending-limit boundary and kiosk privacy mode, on a dedicated seeded user
 // ("Limit Probe", id 910, balance 0, Helfer price of Bier = 2,00 EUR).
@@ -81,9 +81,11 @@ test.describe('Ausgabelimit-Grenze am Kiosk', () => {
     await admin.close();
 
     const dialog = await orderViaUi(page);
-    // Undo works and restores the balance.
-    await dialog.locator('#kiosk-undo-btn').click();
-    await expect(page.locator('#modal dialog[open]')).toHaveCount(0);
+    // No undo in the success dialog; cancelling under Letzte Buchungen restores the balance.
+    await expect(dialog.locator('button')).toHaveCount(1);
+    await dialog.locator('button', { hasText: 'Fertig' }).click();
+    await page.waitForURL(/\/kiosk$/);
+    await kioskCancelLatest(page, 'Limit Probe');
     await openUserList(page);
     await expect(probeCard(page)).toContainText('0,00');
     await expect(probeCard(page).locator('.badge')).toHaveCount(0);

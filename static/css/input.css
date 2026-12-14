@@ -6,8 +6,8 @@
   prefersdark: false;
   color-scheme: "light";
   --color-base-100: oklch(100% 0 0);
-  --color-base-200: oklch(93% 0 0);
-  --color-base-300: oklch(86% 0 0);
+  --color-base-200: oklch(96.5% 0.003 264);
+  --color-base-300: oklch(91% 0.005 264);
   --color-base-content: oklch(22.389% 0.031 278.072);
   --color-primary: oklch(58% 0.158 241.966);
   --color-primary-content: oklch(100% 0 0);
@@ -177,3 +177,121 @@ body[data-kiosk] .btn-circle {
 /* --- admin features --- */
 /* (no custom rules needed yet: the admin pages use DaisyUI/Tailwind utilities only) */
 /* --- end admin features --- */
+
+/* --- mobile UI polish --- */
+
+/* We draw our own pressed states; the grey iOS/Android tap flash on top of
+   them looks like a glitch. Double-tap zoom delay off for controls. */
+html { -webkit-tap-highlight-color: transparent; }
+button, a, [role="button"], input, select, label { touch-action: manipulation; }
+
+/* Money columns line up without a monospace font. */
+.tabular-nums, td.text-right { font-variant-numeric: tabular-nums; }
+
+/* daisyUI's .label does not wrap; long toggle/checkbox labels pushed the
+   settings page wider than the phone. */
+.label:has(> .toggle, > .checkbox, > .radio) {
+  white-space: normal;
+  align-items: flex-start;
+  line-height: 1.35;
+}
+.label:has(> .toggle, > .checkbox, > .radio) > :is(.toggle, .checkbox, .radio) {
+  flex-shrink: 0;
+}
+
+/* Tappable list rows. The whole row, edge to edge, is the hover, focus and
+   press surface (not just the text inside it). A trailing button (favourite
+   star) keeps its own hover and does not light up the row. */
+.list.tap-list { overflow: hidden; }
+.list-row.tap-row {
+  padding: 0;
+  gap: 0;
+  align-items: stretch;
+  border-radius: 0;
+  transition: background-color 120ms ease;
+}
+.tap-row-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-width: 0;
+  min-height: 3.25rem;
+  padding: 0.75rem 1rem;
+  outline: none;
+}
+.tap-row-main + .tap-row-aside { margin-inline-start: -0.5rem; }
+.tap-row-aside {
+  display: flex;
+  align-items: center;
+  padding-inline-end: 0.375rem;
+}
+.tap-row-main[role="button"] { cursor: pointer; }
+@media (hover: hover) {
+  .tap-row:has(> .tap-row-main[role="button"]:hover) {
+    background-color: color-mix(in oklab, var(--color-base-content) 6%, transparent);
+  }
+}
+.tap-row:has(> .tap-row-main[role="button"]:active) {
+  background-color: color-mix(in oklab, var(--color-base-content) 11%, transparent);
+}
+.tap-row:has(> .tap-row-main[role="button"]:focus-visible) {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+.tap-row-chevron {
+  width: 1rem;
+  height: 1rem;
+  flex-shrink: 0;
+  color: color-mix(in oklab, var(--color-base-content) 35%, transparent);
+}
+.list-heading {
+  padding: 1rem 1rem 0.375rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: color-mix(in oklab, var(--color-base-content) 60%, transparent);
+}
+
+/* Visible keyboard focus everywhere; mouse/touch focus stays quiet. */
+:where(a, button, [role="button"], summary):not(.tap-row-main):focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+/* Current page in the nav: a quiet primary tint instead of daisyUI's solid
+   neutral (black in corporate2). */
+.menu :where(li > a.menu-active) {
+  background-color: color-mix(in oklab, var(--color-primary) 14%, transparent);
+  color: var(--color-base-content);
+  font-weight: 600;
+}
+
+/* Mobile nav dropdown: full-width rows with real tap targets. */
+.nav-dropdown li > a { padding-block: 0.625rem; }
+.nav-dropdown .menu-title { padding-top: 0.75rem; }
+
+/* Quantity fields have their own −/+ buttons; hide the browser spinners
+   (Firefox draws them inside the narrow field). */
+input[type="number"][data-qty-input] { -moz-appearance: textfield; appearance: textfield; }
+input[type="number"][data-qty-input]::-webkit-inner-spin-button,
+input[type="number"][data-qty-input]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+/* Booking confirmations fill the whole screen (deliberately unmistakable). */
+.modal-box.confirm-screen {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  text-align: center;
+  padding: max(1.5rem, env(safe-area-inset-top)) max(1.5rem, env(safe-area-inset-right))
+           max(1.5rem, env(safe-area-inset-bottom)) max(1.5rem, env(safe-area-inset-left));
+}
+/* --- end mobile UI polish --- */

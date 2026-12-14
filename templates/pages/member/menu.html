@@ -12,30 +12,37 @@
 </div>
 {{end}}
 
-<section class="mb-8">
-    <ul class="list bg-base-200 rounded-box shadow-sm">
-        <li class="list-row cursor-pointer hover:bg-base-300 active:bg-base-300 active:scale-[0.98] transition-all {{if .IsBlocked}}opacity-50{{end}}"
-            {{if not .IsBlocked}}
-            hx-get="/transactions/custom"
-            hx-target="#modal"
-            role="button" tabindex="0" data-activate
-            {{end}}>
-            <div class="list-col-grow font-semibold">Eigene Buchung</div>
-            {{if .IsBlocked}}
-                <span class="badge badge-warning badge-sm">Bitte erst einzahlen</span>
-            {{else}}
-                <span class="text-sm text-base-content/60">Freier Betrag</span>
-                <span class="text-base-content/40">›</span>
-            {{end}}
+<section class="mb-6">
+    <ul class="list tap-list bg-base-200 rounded-box">
+        <li class="list-row tap-row {{if .IsBlocked}}opacity-50{{end}}">
+            <div class="tap-row-main list-col-grow"
+                {{if not .IsBlocked}}
+                hx-get="/transactions/custom"
+                hx-target="#modal"
+                role="button" tabindex="0" data-activate
+                {{end}}>
+                <span class="font-semibold">Eigene Buchung</span>
+                {{if .IsBlocked}}
+                    <span class="badge badge-warning badge-sm shrink-0">Bitte erst einzahlen</span>
+                {{else}}
+                    <span class="flex items-center gap-1 shrink-0">
+                        <span class="text-sm text-base-content/60">Freier Betrag</span>
+                        <svg class="tap-row-chevron" aria-hidden="true" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.17 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z" clip-rule="evenodd"/></svg>
+                    </span>
+                {{end}}
+            </div>
         </li>
     </ul>
 </section>
 
 <div id="menu-root">
     <div class="mb-6">
-        <label for="menu-search" class="sr-only">Getränke suchen</label>
-        <input type="search" id="menu-search" placeholder="Getränk suchen…" autocomplete="off" inputmode="search"
-               class="input input-bordered w-full" data-menu-search="#menu-root">
+        <label class="input w-full">
+            <svg class="h-4 w-4 opacity-50" aria-hidden="true" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M9 3.5a5.5 5.5 0 1 0 0 11 5.5 5.5 0 0 0 0-11ZM2 9a7 7 0 1 1 12.45 4.39l3.08 3.08a.75.75 0 1 1-1.06 1.06l-3.08-3.08A7 7 0 0 1 2 9Z" clip-rule="evenodd"/></svg>
+            <span class="sr-only">Getränke suchen</span>
+            <input type="search" id="menu-search" placeholder="Getränk suchen…" autocomplete="off" inputmode="search"
+                   class="grow" data-menu-search="#menu-root">
+        </label>
     </div>
 
     <div id="favorites-row" hx-get="/menu/favorites" hx-trigger="deckel:favoritesChanged from:body" hx-swap="innerHTML">

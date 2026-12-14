@@ -16,15 +16,15 @@ test.describe('Datenschutz: Rangliste', () => {
       const member = await userCtx.newPage();
       await member.goto('/');
       const memberStats = member.locator('#header-stats');
-      await expect(memberStats).toContainText('Guthaben:', { timeout: 10000 });
+      await expect(memberStats).toContainText('Guthaben', { timeout: 10000 });
       await expect(memberStats).not.toContainText('Platz');
-      await expect(memberStats).not.toContainText('Saldo Gesamtliste');
+      await expect(memberStats).not.toContainText('Gesamtsaldo');
 
       const admin = await context.newPage();
       await admin.goto('/');
       const adminStats = admin.locator('#header-stats');
       await expect(adminStats).toContainText('Platz', { timeout: 10000 });
-      await expect(adminStats).toContainText('Saldo Gesamtliste');
+      await expect(adminStats).toContainText('Gesamtsaldo');
       await expect(adminStats).toContainText('Offene Schulden');
     } finally {
       await editSettings(context, async (page) => {
@@ -35,7 +35,7 @@ test.describe('Datenschutz: Rangliste', () => {
     const member = await userCtx.newPage();
     await member.goto('/');
     await expect(member.locator('#header-stats')).toContainText('Platz', { timeout: 10000 });
-    await expect(member.locator('#header-stats')).toContainText('Saldo Gesamtliste');
+    await expect(member.locator('#header-stats')).toContainText('Gesamtsaldo');
     await userCtx.close();
   });
 });

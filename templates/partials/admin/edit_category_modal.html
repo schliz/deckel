@@ -1,6 +1,6 @@
 {{define "edit-category-modal"}}
 <dialog class="modal" aria-labelledby="edit-category-title">
-    <div class="modal-box max-w-sm">
+    <div class="modal-box sm:max-w-sm">
         <h3 id="edit-category-title" class="font-bold text-lg">Kategorie bearbeiten</h3>
 
         <form hx-post="/admin/categories/{{.Category.ID}}/update"

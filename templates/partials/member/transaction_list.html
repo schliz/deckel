@@ -3,9 +3,9 @@
     <table class="table table-zebra w-full">
         <thead>
             <tr>
-                <th>Datum</th>
+                <th class="hidden sm:table-cell">Datum</th>
                 <th>Beschreibung</th>
-                <th class="text-right">Menge</th>
+                <th class="hidden sm:table-cell text-right">Menge</th>
                 <th class="text-right">Betrag</th>
                 <th></th>
             </tr>
@@ -19,10 +19,10 @@
             {{end}}
             {{if .ShowCarryover}}
             <tr>
-                <td>—</td>
+                <td class="hidden sm:table-cell">—</td>
                 <td>Anfangsbestand</td>
-                <td class="text-right">—</td>
-                <td class="text-right font-mono {{if lt .BalanceCarryover 0}}text-error{{else}}text-success{{end}}">
+                <td class="hidden sm:table-cell text-right">—</td>
+                <td class="text-right tabular-nums whitespace-nowrap {{if lt .BalanceCarryover 0}}text-error{{else}}text-success{{end}}">
                     {{formatCents .BalanceCarryover}}
                 </td>
                 <td></td>

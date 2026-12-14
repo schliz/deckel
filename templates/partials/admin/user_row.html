@@ -2,9 +2,12 @@
 {{$u := .User}}
 {{$isSelf := eq $u.ID .CurrentUserID}}
 <tr id="user-row-{{$u.ID}}"{{if .OOB}} hx-swap-oob="outerHTML"{{end}}>
-    <td>{{$u.FullName}}{{if $u.IsAdmin}} <span class="badge badge-info badge-sm">Admin</span>{{end}}{{if $u.IsKiosk}} <span class="badge badge-secondary badge-sm">Kiosk</span>{{end}}</td>
-    <td>{{$u.Email}}</td>
-    <td class="text-right {{if lt $u.Balance 0}}text-error{{else}}text-success{{end}}">
+    <td class="min-w-36">
+        <span class="font-medium">{{$u.FullName}}</span>{{if $u.IsAdmin}} <span class="badge badge-info badge-sm">Admin</span>{{end}}{{if $u.IsKiosk}} <span class="badge badge-secondary badge-sm">Kiosk</span>{{end}}
+        <span class="block md:hidden max-w-44 truncate text-xs text-base-content/60" title="{{$u.Email}}">{{$u.Email}}</span>
+    </td>
+    <td class="hidden md:table-cell">{{$u.Email}}</td>
+    <td class="text-right whitespace-nowrap {{if lt $u.Balance 0}}text-error{{else}}text-success{{end}}">
         {{if $u.IsKiosk}}—{{else}}{{formatCents $u.Balance}}{{end}}
     </td>
     <td>{{formatDate $u.CreatedAt}}</td>

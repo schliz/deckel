@@ -1,34 +1,32 @@
 {{define "header-stats"}}
 <div id="header-stats"{{if .OOB}} hx-swap-oob="true"{{end}} hx-get="/header-stats" hx-trigger="deckel:balanceChanged from:body" hx-swap="outerHTML" class="bg-base-200 border-b border-base-300">
-    <div class="container mx-auto px-4 py-2">
-        <div class="flex flex-wrap items-center justify-center gap-x-6 gap-y-1 text-sm">
-            <div class="flex items-center gap-1">
-                <span class="text-base-content/60">Guthaben:</span>
-                <span class="font-bold{{if gt .UserBalance 0}} text-success{{else if lt .UserBalance 0}}{{if and .Settings (lt .UserBalance .Settings.WarningLimit)}} text-error font-extrabold{{else}} text-warning{{end}}{{end}}">
-                    {{formatCents .UserBalance}}
-                </span>
-                {{if lt .UserBalance 0}}
-                <span class="badge badge-sm {{if and .Settings (lt .UserBalance .Settings.WarningLimit)}}badge-error{{else}}badge-warning{{end}}">{{if and .Settings (lt .UserBalance .Settings.WarningLimit)}}Warnlimit unterschritten{{else}}im Minus{{end}}</span>
-                {{end}}
-            </div>
-            {{if .ShowLeaderboard}}
-            <div class="flex items-center gap-1">
-                <span class="text-base-content/60">Saldo Gesamtliste:</span>
-                <span class="font-bold">{{formatCents .TotalBalance}}</span>
-            </div>
-            {{end}}
-            {{if and .User .User.IsAdmin}}
-            <div class="flex items-center gap-1">
-                <span class="text-base-content/60">Offene Schulden:</span>
-                <span class="font-bold text-error">{{formatCents .NegativeBalancesSum}}</span>
-            </div>
-            {{end}}
-            {{if .ShowLeaderboard}}
-            <div class="flex items-center gap-1">
-                <span class="text-base-content/60">Platz {{.UserRank}} von {{.TotalUsers}}</span>
-            </div>
+    {{$warn := and .Settings (lt .UserBalance .Settings.WarningLimit)}}
+    <dl class="container mx-auto max-w-2xl px-4 py-2 grid grid-flow-col auto-cols-fr gap-3 text-center">
+        <div class="min-w-0">
+            <dt class="text-xs text-base-content/60">Guthaben</dt>
+            <dd class="font-bold tabular-nums whitespace-nowrap{{if gt .UserBalance 0}} text-success{{else if lt .UserBalance 0}}{{if $warn}} text-error{{else}} text-warning{{end}}{{end}}">{{formatCents .UserBalance}}</dd>
+            {{if lt .UserBalance 0}}
+            <dd class="text-xs font-semibold {{if $warn}}text-error{{else}}text-warning{{end}}">{{if $warn}}unter Warnlimit{{else}}im Minus{{end}}</dd>
             {{end}}
         </div>
-    </div>
+        {{if .ShowLeaderboard}}
+        <div class="min-w-0">
+            <dt class="text-xs text-base-content/60">Gesamtsaldo</dt>
+            <dd class="font-bold tabular-nums whitespace-nowrap">{{formatCents .TotalBalance}}</dd>
+        </div>
+        {{end}}
+        {{if and .User .User.IsAdmin}}
+        <div class="min-w-0">
+            <dt class="text-xs text-base-content/60">Offene Schulden</dt>
+            <dd class="font-bold tabular-nums whitespace-nowrap text-error">{{formatCents .NegativeBalancesSum}}</dd>
+        </div>
+        {{end}}
+        {{if .ShowLeaderboard}}
+        <div class="min-w-0">
+            <dt class="text-xs text-base-content/60">Platz</dt>
+            <dd class="font-bold tabular-nums whitespace-nowrap">{{.UserRank}} von {{.TotalUsers}}</dd>
+        </div>
+        {{end}}
+    </dl>
 </div>
 {{end}}

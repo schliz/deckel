@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { roleContext, setLimits } from './helpers';
+import { kioskCancelLatest, roleContext, setLimits } from './helpers';
 
 // Kiosk PIN: set on the profile (as the member), required at the kiosk, wrong
 // tries are counted, 5 wrong tries lock for 5 minutes. The PIN is removed again
@@ -53,8 +53,10 @@ test.describe('Kiosk-PIN', () => {
     await page.locator('#confirm-btn').click();
     const dialog = page.locator('#modal dialog[open]');
     await expect(dialog).toContainText('Bestellung gebucht!');
-    await dialog.locator('#kiosk-undo-btn').click();
+    await dialog.locator('button', { hasText: 'Fertig' }).click();
     await expect(page.locator('#modal dialog[open]')).toHaveCount(0);
+    await page.waitForURL(/\/kiosk$/);
+    await kioskCancelLatest(page, 'Test User');
   });
 
   test('5 falsche Versuche sperren die PIN-Eingabe', async ({ page }) => {

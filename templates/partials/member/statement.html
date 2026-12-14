@@ -9,12 +9,12 @@
 </form>
 
 <dl class="space-y-2" aria-label="Kontoauszug {{.MonthLabel}}">
-    <div class="flex justify-between"><dt class="text-base-content/60">Bestellungen</dt><dd class="font-mono" id="statement-purchases">{{formatCents .Totals.Purchases}}</dd></div>
-    <div class="flex justify-between"><dt class="text-base-content/60">Eigene Buchungen</dt><dd class="font-mono" id="statement-custom">{{formatCents .Totals.Custom}}</dd></div>
-    <div class="flex justify-between"><dt class="text-base-content/60">Einzahlungen</dt><dd class="font-mono" id="statement-deposits">{{formatCents .Totals.Deposits}}</dd></div>
-    <div class="flex justify-between"><dt class="text-base-content/60">Stornierungen</dt><dd class="font-mono" id="statement-cancellations">{{formatCents .Totals.Cancellations}}</dd></div>
-    <div class="flex justify-between border-t border-base-300 pt-2"><dt class="font-semibold">Veränderung</dt><dd class="font-mono font-semibold" id="statement-net">{{formatCents .Totals.Net}}</dd></div>
-    <div class="flex justify-between"><dt class="font-semibold">Saldo Monatsende</dt><dd class="font-mono font-semibold" id="statement-closing">{{formatCents .ClosingBalance}}</dd></div>
+    <div class="flex justify-between"><dt class="text-base-content/60">Bestellungen</dt><dd class="tabular-nums whitespace-nowrap" id="statement-purchases">{{formatCents .Totals.Purchases}}</dd></div>
+    <div class="flex justify-between"><dt class="text-base-content/60">Eigene Buchungen</dt><dd class="tabular-nums whitespace-nowrap" id="statement-custom">{{formatCents .Totals.Custom}}</dd></div>
+    <div class="flex justify-between"><dt class="text-base-content/60">Einzahlungen</dt><dd class="tabular-nums whitespace-nowrap" id="statement-deposits">{{formatCents .Totals.Deposits}}</dd></div>
+    <div class="flex justify-between"><dt class="text-base-content/60">Stornierungen</dt><dd class="tabular-nums whitespace-nowrap" id="statement-cancellations">{{formatCents .Totals.Cancellations}}</dd></div>
+    <div class="flex justify-between border-t border-base-300 pt-2"><dt class="font-semibold">Veränderung</dt><dd class="tabular-nums whitespace-nowrap font-semibold" id="statement-net">{{formatCents .Totals.Net}}</dd></div>
+    <div class="flex justify-between"><dt class="font-semibold">Saldo Monatsende</dt><dd class="tabular-nums whitespace-nowrap font-semibold" id="statement-closing">{{formatCents .ClosingBalance}}</dd></div>
 </dl>
 
 <div class="card-actions justify-end mt-4">

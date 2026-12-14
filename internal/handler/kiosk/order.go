@@ -133,10 +133,6 @@ func (h *Handler) KioskPlaceOrder(w http.ResponseWriter, r *http.Request) error 
 		title = *txn.ItemTitle
 	}
 
-	undoURL := ""
-	if ledger.CanUndo(handler.ActorFrom(kioskUser), txn, settings, ledger.ModeKiosk) {
-		undoURL = fmt.Sprintf("/kiosk/transactions/%d/cancel", txn.ID)
-	}
 	h.Renderer.Fragment(w, r, "kiosk-success", map[string]any{
 		"Title":       "Bestellung gebucht!",
 		"Subtitle":    fmt.Sprintf("%dx %s", qty, title),
@@ -144,7 +140,6 @@ func (h *Handler) KioskPlaceOrder(w http.ResponseWriter, r *http.Request) error 
 		"TotalAmount": -txn.Amount,
 		"NewBalance":  booking.NewBalance,
 		"Warning":     booking.NewBalance < settings.WarningLimit,
-		"UndoURL":     undoURL,
 		// Kiosk privacy mode: the dialog is visible to everyone at the bar.
 		"HideBalance": settings.KioskHideBalances,
 	})

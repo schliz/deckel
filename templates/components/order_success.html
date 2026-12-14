@@ -1,35 +1,28 @@
 {{define "order-success"}}
+{{/* Full-screen on purpose: it must be unmistakable after a tap, also for
+     someone who has had a few drinks. One button only: a second one next to
+     OK (such as an undo) gets hit by mistake and its effect goes unnoticed.
+     Mistakes are cancelled under Transaktionen. */}}
 <dialog class="modal" aria-labelledby="order-success-title">
-    <div class="modal-box max-w-sm text-center {{if .Warning}}bg-warning text-warning-content{{else}}bg-success text-success-content{{end}}">
-        <div class="flex flex-col items-center gap-4">
-            {{if .Warning}}
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-24 w-24" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
-            </svg>
-            {{else}}
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-24 w-24" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3" aria-hidden="true">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
-            {{end}}
-            <p id="order-success-title" class="text-2xl font-bold">{{.Title}}</p>
-            <p class="text-lg opacity-90">{{.Subtitle}}</p>
-            <p class="text-3xl font-extrabold">{{formatCents .TotalAmount}}</p>
-            {{if .Warning}}
-            <p class="text-lg font-semibold mt-2">Ausgabelimit erreicht — bitte bald einzahlen!</p>
-            {{end}}
-            <div class="flex flex-wrap justify-center gap-2 mt-4">
-                {{if .UndoURL}}
-                <button type="button" class="btn btn-ghost btn-lg border-current text-inherit" id="order-undo-btn"
-                    hx-post="{{.UndoURL}}" hx-swap="none" hx-disabled-elt="this" data-close-on-success>
-                    Rückgängig
-                </button>
-                {{end}}
-                <button type="button" class="btn btn-outline btn-lg border-current text-inherit" data-close-modal autofocus>
-                    OK
-                </button>
-            </div>
-        </div>
+    <div class="modal-box confirm-screen {{if .Warning}}bg-warning text-warning-content{{else}}bg-success text-success-content{{end}}">
+        {{if .Warning}}
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-28 w-28" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126zM12 15.75h.007v.008H12v-.008z" />
+        </svg>
+        {{else}}
+        <svg xmlns="http://www.w3.org/2000/svg" class="h-28 w-28" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+        </svg>
+        {{end}}
+        <p id="order-success-title" class="text-3xl font-bold">{{.Title}}</p>
+        <p class="text-xl opacity-90">{{.Subtitle}}</p>
+        <p class="text-4xl font-extrabold tabular-nums">{{formatCents .TotalAmount}}</p>
+        {{if .Warning}}
+        <p class="text-lg font-semibold">Ausgabelimit erreicht — bitte bald einzahlen!</p>
+        {{end}}
+        <button type="button" class="btn btn-outline btn-xl border-2 border-current text-inherit w-full max-w-xs mt-6" data-close-modal autofocus>
+            OK
+        </button>
     </div>
-    <form method="dialog" class="modal-backdrop"><button type="submit" tabindex="-1" aria-label="Dialog schließen">close</button></form>
 </dialog>
 {{end}}

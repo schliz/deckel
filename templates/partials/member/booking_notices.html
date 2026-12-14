@@ -8,7 +8,7 @@
             {{range .Notices}}
             <li class="flex flex-wrap justify-between gap-x-4">
                 <span>{{.Title}} <span class="opacity-70">— {{.Who}}, {{.Time}}</span></span>
-                <span class="font-mono">{{.Amount}}</span>
+                <span class="tabular-nums whitespace-nowrap">{{.Amount}}</span>
             </li>
             {{end}}
         </ul>

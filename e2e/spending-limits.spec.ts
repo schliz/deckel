@@ -106,7 +106,7 @@ test.describe('Spending Limits', () => {
 
     // Should see success overlay
     await expect(modal.locator('.modal-open')).toBeVisible();
-    await modal.locator('.btn.btn-outline.btn-lg').click();
+    await modal.locator('button', { hasText: 'OK' }).click();
 
     // Restore: re-enable limit for user, restore settings
     await toggleSpendingLimitExemption(admin, baseURL, 'Test User');
@@ -136,7 +136,7 @@ test.describe('Spending Limits', () => {
     await expect(page.getByText('bald einzahlen')).toBeVisible();
 
     // Dismiss
-    await modal.locator('.btn.btn-outline.btn-lg').click();
+    await modal.locator('button', { hasText: 'OK' }).click();
 
     // Restore warning limit and spending limit
     await setWarningLimit(admin, baseURL, '-10');

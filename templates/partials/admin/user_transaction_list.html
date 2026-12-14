@@ -19,7 +19,7 @@
             <tr>
                 <td>—</td>
                 <td>Anfangsbestand</td>
-                <td class="text-right font-mono {{if lt .TargetUser.BalanceCarryover 0}}text-error{{else}}text-success{{end}}">
+                <td class="text-right tabular-nums whitespace-nowrap {{if lt .TargetUser.BalanceCarryover 0}}text-error{{else}}text-success{{end}}">
                     {{formatCents .TargetUser.BalanceCarryover}}
                 </td>
                 <td>Anfangsbestand</td>

@@ -1,6 +1,6 @@
 {{define "edit-item-modal"}}
 <dialog class="modal" aria-labelledby="edit-item-title">
-    <div class="modal-box max-w-sm">
+    <div class="modal-box sm:max-w-sm">
         <h3 id="edit-item-title" class="font-bold text-lg">Artikel bearbeiten</h3>
 
         <form hx-post="/admin/items/{{.Item.ID}}/update"

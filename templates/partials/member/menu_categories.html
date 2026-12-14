@@ -1,8 +1,8 @@
 {{define "menu-categories"}}
 {{range .Categories}}
-<section class="mb-8" data-menu-section>
-    <ul class="list bg-base-200 rounded-box shadow-sm">
-        <li class="p-4 pb-2 text-xs text-base-content/60 tracking-wide uppercase font-semibold">{{.Category.Name}}</li>
+<section class="mb-6" data-menu-section>
+    <ul class="list tap-list bg-base-200 rounded-box">
+        <li class="list-heading">{{.Category.Name}}</li>
         {{range .Items}}
         {{template "menu-item-row" (map "Item" . "Blocked" $.IsBlocked "Barteamer" $.User.IsBarteamer "Fav" (index $.FavIDs .ID))}}
         {{end}}

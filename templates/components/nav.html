@@ -1,51 +1,35 @@
 {{define "nav"}}
-<div class="navbar bg-base-200">
-    <div class="navbar-start">
+<div class="navbar bg-base-200 px-2 sm:px-4">
+    <div class="navbar-start gap-1">
         <div class="dropdown">
-            <div tabindex="0" role="button" class="btn btn-ghost lg:hidden" aria-label="Menü">
-                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <div tabindex="0" role="button" class="btn btn-ghost btn-square lg:hidden" aria-label="Menü">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h8m-8 6h16" />
                 </svg>
             </div>
-            <ul tabindex="0" class="menu menu-sm dropdown-content mt-3 z-[1] p-2 shadow bg-base-200 rounded-box w-52">
-                <li><a href="/menu" class="{{if eq .ActivePage "menu"}}active{{end}}">Karte</a></li>
-                <li><a href="/transactions" class="{{if eq .ActivePage "transactions"}}active{{end}}">Transaktionen</a></li>
-                <li><a href="/profile" class="{{if eq .ActivePage "profile"}}active{{end}}">Profil</a></li>
+            <ul tabindex="0" class="menu nav-dropdown dropdown-content mt-2 z-[1] p-2 shadow-lg bg-base-100 border border-base-300 rounded-box w-64">
+                <li><a href="/menu"{{if eq .ActivePage "menu"}} class="menu-active" aria-current="page"{{end}}>Karte</a></li>
+                <li><a href="/transactions"{{if eq .ActivePage "transactions"}} class="menu-active" aria-current="page"{{end}}>Transaktionen</a></li>
+                <li><a href="/profile"{{if eq .ActivePage "profile"}} class="menu-active" aria-current="page"{{end}}>Profil</a></li>
                 {{if and .User .User.IsAdmin}}
-                <li>
-                    <a>Verwaltung</a>
-                    <ul class="p-2 bg-base-200">
-                        <li><a href="/admin/menu">Karte</a></li>
-                        <li><a href="/admin/users">Nutzer</a></li>
-                        <li><a href="/admin/deposits">Barabend</a></li>
-                        <li><a href="/admin/transactions">Transaktionen</a></li>
-                        <li><a href="/admin/stats">Statistiken</a></li>
-                        <li><a href="/admin/audit">Protokoll</a></li>
-                        <li><a href="/admin/settings">Einstellungen</a></li>
-                    </ul>
-                </li>
+                <li class="menu-title">Verwaltung</li>
+                {{template "nav-admin-links"}}
                 {{end}}
             </ul>
         </div>
-        <a href="/menu" class="btn btn-ghost text-xl">{{orgName}}</a>
+        <a href="/menu" class="btn btn-ghost px-2 text-xl">{{orgName}}</a>
     </div>
     <div class="navbar-center hidden lg:flex">
         <ul class="menu menu-horizontal px-1">
-            <li><a href="/menu" class="{{if eq .ActivePage "menu"}}active{{end}}">Karte</a></li>
-            <li><a href="/transactions" class="{{if eq .ActivePage "transactions"}}active{{end}}">Transaktionen</a></li>
-            <li><a href="/profile" class="{{if eq .ActivePage "profile"}}active{{end}}">Profil</a></li>
+            <li><a href="/menu"{{if eq .ActivePage "menu"}} class="menu-active" aria-current="page"{{end}}>Karte</a></li>
+            <li><a href="/transactions"{{if eq .ActivePage "transactions"}} class="menu-active" aria-current="page"{{end}}>Transaktionen</a></li>
+            <li><a href="/profile"{{if eq .ActivePage "profile"}} class="menu-active" aria-current="page"{{end}}>Profil</a></li>
             {{if and .User .User.IsAdmin}}
             <li>
                 <details>
                     <summary>Verwaltung</summary>
-                    <ul class="p-2 bg-base-200 z-[1]">
-                        <li><a href="/admin/menu">Karte</a></li>
-                        <li><a href="/admin/users">Nutzer</a></li>
-                        <li><a href="/admin/deposits">Barabend</a></li>
-                        <li><a href="/admin/transactions">Transaktionen</a></li>
-                        <li><a href="/admin/stats">Statistiken</a></li>
-                        <li><a href="/admin/audit">Protokoll</a></li>
-                        <li><a href="/admin/settings">Einstellungen</a></li>
+                    <ul class="p-2 bg-base-100 border border-base-300 shadow-lg z-[1] w-52">
+                        {{template "nav-admin-links"}}
                     </ul>
                 </details>
             </li>
@@ -65,4 +49,16 @@
         {{end}}
     </div>
 </div>
+{{end}}
+
+{{/* Admin pages carry no ActivePage; app.js marks the link of the current
+     admin page (menu-active + aria-current) from location.pathname. */}}
+{{define "nav-admin-links"}}
+<li><a href="/admin/menu" data-nav-path>Karte</a></li>
+<li><a href="/admin/users" data-nav-path>Nutzer</a></li>
+<li><a href="/admin/deposits" data-nav-path>Barabend</a></li>
+<li><a href="/admin/transactions" data-nav-path>Transaktionen</a></li>
+<li><a href="/admin/stats" data-nav-path>Statistiken</a></li>
+<li><a href="/admin/audit" data-nav-path>Protokoll</a></li>
+<li><a href="/admin/settings" data-nav-path>Einstellungen</a></li>
 {{end}}

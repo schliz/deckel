@@ -1,6 +1,6 @@
 {{define "confirm-delete-user-modal"}}
 <dialog class="modal" aria-labelledby="confirm-modal-title">
-    <div class="modal-box max-w-sm">
+    <div class="modal-box sm:max-w-sm">
         <h3 id="confirm-modal-title" class="font-bold text-lg">{{.Title}}</h3>
         <p class="py-4">{{if .Blocked}}{{.Blocked}}{{else}}{{.Message}}{{end}}</p>
 

@@ -16,7 +16,7 @@ test.describe('Content-Security-Policy (Mitglied)', () => {
 
     for (const url of ['/transactions', '/profile', '/']) {
       await page.goto(url);
-      await expect(page.locator('#header-stats')).toContainText('Guthaben:', { timeout: 10000 });
+      await expect(page.locator('#header-stats')).toContainText('Guthaben', { timeout: 10000 });
     }
     expect(await violations()).toEqual([]);
   });

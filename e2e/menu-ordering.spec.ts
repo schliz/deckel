@@ -46,7 +46,7 @@ test.describe('Menu & Ordering', () => {
     await expect(modal.locator('.modal-open')).toBeVisible();
 
     // Click OK to dismiss
-    const okBtn = modal.locator('.btn.btn-outline.btn-lg');
+    const okBtn = modal.locator('button', { hasText: 'OK' });
     await expect(okBtn).toBeVisible();
     await okBtn.click();
   });
@@ -56,8 +56,8 @@ test.describe('Menu & Ordering', () => {
 
     // Header stats load lazily via hx-get="/header-stats"
     const headerStats = page.locator('#header-stats');
-    await expect(headerStats).toContainText('Guthaben:', { timeout: 10000 });
-    await expect(headerStats).toContainText('Saldo Gesamtliste:');
+    await expect(headerStats).toContainText('Guthaben', { timeout: 10000 });
+    await expect(headerStats).toContainText('Gesamtsaldo');
     await expect(headerStats).toContainText('Platz');
   });
 

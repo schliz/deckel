@@ -93,7 +93,7 @@ test.describe('Transactions & Profile', () => {
     await page.goto('/transactions');
 
     const cancelBtn = page
-      .locator('#transaction-list .btn.btn-error.btn-xs')
+      .locator('#transaction-list button', { hasText: 'Stornieren' })
       .first();
     await expect(cancelBtn).toBeVisible({ timeout: 5000 });
     await cancelBtn.click();

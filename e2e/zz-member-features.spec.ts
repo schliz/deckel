@@ -11,7 +11,7 @@ const bierRow = (page: any) => page.locator('#menu-categories li.list-row', { ha
 test.describe.configure({ mode: 'serial' });
 
 test.describe('Member features', () => {
-  test('Bestellung rückgängig machen — Rückgängig im Erfolgsdialog stellt das Guthaben her', async ({ page }) => {
+  test('Bestellbestätigung — bildschirmfüllend, nur OK, Storno über Transaktionen', async ({ page }) => {
     const before = await profileBalance(page);
     await page.goto('/');
     await bierRow(page).click();
@@ -19,9 +19,20 @@ test.describe('Member features', () => {
     const dialog = page.locator('#modal dialog[open]');
     await expect(dialog).toContainText('Bestellung gebucht!');
 
-    await dialog.locator('#order-undo-btn').click();
+    // Fills the viewport and offers exactly one button (no undo next to OK).
+    const box = await dialog.locator('.modal-box').boundingBox();
+    // Desktop browsers keep a scrollbar gutter (<= 20px) next to the open dialog.
+    const vp = await page.evaluate(() => ({ w: window.innerWidth, h: window.innerHeight }));
+    expect(box!.width).toBeGreaterThanOrEqual(vp.w - 20);
+    expect(Math.abs(box!.height - vp.h)).toBeLessThanOrEqual(1);
+    await expect(dialog.locator('button')).toHaveCount(1);
+    await dialog.locator('button', { hasText: 'OK' }).click();
     await expect(page.locator('#modal dialog[open]')).toHaveCount(0);
 
+    await page.goto('/transactions');
+    await page.locator('#transaction-list button', { hasText: 'Stornieren' }).first().click();
+    await page.locator('#modal dialog[open] .btn.btn-error').click();
+    await expect(page.locator('#modal dialog[open]')).toHaveCount(0);
     expect(await profileBalance(page)).toBe(before);
   });
 
@@ -54,7 +65,7 @@ test.describe('Member features', () => {
 
     // Restore the balance: cancel the (single) booking via the history.
     await page.goto('/transactions');
-    const cancel = page.locator('#transaction-list .btn.btn-error.btn-xs').first();
+    const cancel = page.locator('#transaction-list button', { hasText: 'Stornieren' }).first();
     await cancel.click();
     await page.locator('#modal dialog[open] .btn.btn-error').click();
     await expect(page.locator('#modal dialog[open]')).toHaveCount(0);

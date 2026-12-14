@@ -467,9 +467,23 @@
 
   // --- end member/kiosk features ---
 
+  // Admin nav links: mark the link for the current page (or a sub page such
+  // as /admin/users/7/transactions) since admin pages carry no ActivePage.
+  function markNavPath() {
+    var here = window.location.pathname;
+    $all('a[data-nav-path]').forEach(function (a) {
+      var target = a.getAttribute('href');
+      if (here === target || here.indexOf(target + '/') === 0) {
+        a.classList.add('menu-active');
+        a.setAttribute('aria-current', 'page');
+      }
+    });
+  }
+
   // ---------------------------------------------------------------- init
 
   function init() {
+    markNavPath();
     syncThemeButton();
     observeToasts();
     initIdleRedirect();

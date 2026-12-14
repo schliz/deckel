@@ -1,21 +1,23 @@
 {{define "menu-item-row"}}
-<li class="list-row items-center {{if .Blocked}}opacity-60{{end}}" data-item-name="{{.Item.Name}}">
-    <div class="list-col-grow flex items-center justify-between gap-3 {{if not .Blocked}}cursor-pointer hover:bg-base-300 active:bg-base-300 active:scale-[0.98] transition-all rounded-box{{end}}" style="touch-action:manipulation"
+<li class="list-row tap-row {{if .Blocked}}opacity-60{{end}}" data-item-name="{{.Item.Name}}">
+    <div class="tap-row-main list-col-grow"
         {{if not .Blocked}}
         hx-get="/menu/items/{{.Item.ID}}/order"
         hx-target="#modal"
         role="button" tabindex="0" data-activate
         {{end}}>
-        <span class="font-medium">{{.Item.Name}}</span>
+        <span class="font-medium min-w-0 break-words">{{.Item.Name}}</span>
         {{if .Blocked}}
-            <span class="badge badge-warning badge-sm">Bitte erst einzahlen</span>
+            <span class="badge badge-warning badge-sm shrink-0">Bitte erst einzahlen</span>
         {{else}}
-            <span class="flex items-center gap-2">
-                <span class="text-sm text-base-content/60">{{if .Barteamer}}{{formatCents .Item.PriceBarteamer}}{{else}}{{formatCents .Item.PriceHelfer}}{{end}}</span>
-                <span class="text-base-content/40" aria-hidden="true">›</span>
+            <span class="flex items-center gap-1 shrink-0">
+                <span class="text-sm text-base-content/70 tabular-nums whitespace-nowrap">{{if .Barteamer}}{{formatCents .Item.PriceBarteamer}}{{else}}{{formatCents .Item.PriceHelfer}}{{end}}</span>
+                <svg class="tap-row-chevron" aria-hidden="true" viewBox="0 0 20 20" fill="currentColor"><path fill-rule="evenodd" d="M7.21 14.77a.75.75 0 0 1 .02-1.06L11.17 10 7.23 6.29a.75.75 0 1 1 1.04-1.08l4.5 4.25a.75.75 0 0 1 0 1.08l-4.5 4.25a.75.75 0 0 1-1.06-.02Z" clip-rule="evenodd"/></svg>
             </span>
         {{end}}
     </div>
+    <div class="tap-row-aside">
     {{template "favorite-button" (map "ItemID" .Item.ID "Name" .Item.Name "Fav" .Fav)}}
+    </div>
 </li>
 {{end}}
