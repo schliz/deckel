@@ -89,18 +89,14 @@ func (h *Handler) DeleteUser(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	err = h.Store.WithTx(ctx, func(tx pgx.Tx) error {
-		var isActive bool
-		var balance int64
-		err := tx.QueryRow(ctx, `
-			SELECT u.is_active, u.balance_carryover + COALESCE((
-				SELECT SUM(amount) FROM transactions WHERE user_id = u.id
-			), 0)
-			FROM users u WHERE u.id = $1 FOR UPDATE`, id).Scan(&isActive, &balance)
+		u, err := store.LockUser(ctx, tx, id)
 		if err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return store.ErrNotFound
-			}
-			return fmt.Errorf("delete user: lock user: %w", err)
+			return err
+		}
+		isActive, email := u.IsActive, u.Email
+		balance, err := store.GetUserBalanceForUpdate(ctx, tx, id)
+		if err != nil {
+			return fmt.Errorf("delete user: balance: %w", err)
 		}
 
 		if isActive {
@@ -121,7 +117,7 @@ func (h *Handler) DeleteUser(w http.ResponseWriter, r *http.Request) error {
 		if err := store.DeleteUser(ctx, tx, id); err != nil {
 			return fmt.Errorf("delete user: %w", err)
 		}
-		return nil
+		return audit(ctx, tx, reqUser, "user.delete", "user", id, map[string]any{"email": email})
 	})
 	if err != nil {
 		if errors.Is(err, store.ErrNotFound) {
@@ -133,6 +129,7 @@ func (h *Handler) DeleteUser(w http.ResponseWriter, r *http.Request) error {
 	// The confirm button targets #user-row-{id} with hx-swap="delete", which
 	// removes the row on any 2xx response regardless of body content — no
 	// primary fragment needed. Never hx-swap-oob a <tr> (see CLAUDE.md).
+	handler.Trigger(w, handler.EventCloseModal)
 	h.Renderer.AppendOOB(w, "toast", map[string]string{
 		"Type":    "success",
 		"Message": "Benutzer gelöscht",

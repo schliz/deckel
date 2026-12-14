@@ -1,9 +1,12 @@
 package admin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/schliz/deckel/internal/auth"
 	"github.com/schliz/deckel/internal/handler"
@@ -60,7 +63,15 @@ func (h *Handler) RunAnonymization(w http.ResponseWriter, r *http.Request) error
 		return fmt.Errorf("run anonymization: get settings: %w", err)
 	}
 
-	result, err := anonymize.Run(ctx, h.Store, settings.AnonymizeAfterMonths, reqUser.Email)
+	result, err := anonymize.RunWithHook(ctx, h.Store, settings.AnonymizeAfterMonths, reqUser.Email,
+		func(ctx context.Context, tx pgx.Tx, res *anonymize.Result) error {
+			return audit(ctx, tx, reqUser, "anonymization.run", "", 0, map[string]any{
+				"transactions": res.TransactionCount,
+				"users":        res.UserCount,
+				"cutoff":       res.Cutoff.Format("2006-01-02"),
+				"months":       settings.AnonymizeAfterMonths,
+			})
+		})
 	if err != nil {
 		if errors.Is(err, anonymize.ErrDisabled) {
 			return &handler.ValidationError{Message: "Anonymisierung ist deaktiviert"}
@@ -73,6 +84,7 @@ func (h *Handler) RunAnonymization(w http.ResponseWriter, r *http.Request) error
 		msg = "Keine Transaktionen zur Anonymisierung fällig"
 	}
 
+	handler.Trigger(w, handler.EventCloseModal)
 	h.Renderer.Fragment(w, r, "toast", map[string]string{
 		"Type":    "success",
 		"Message": msg,

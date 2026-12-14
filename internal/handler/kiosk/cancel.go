@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/schliz/deckel/internal/auth"
 	"github.com/schliz/deckel/internal/handler"
+	"github.com/schliz/deckel/internal/ledger"
 	"github.com/schliz/deckel/internal/middleware"
 	"github.com/schliz/deckel/internal/model"
 	"github.com/schliz/deckel/internal/store"
@@ -37,33 +37,16 @@ func (h *Handler) KioskCancelModal(w http.ResponseWriter, r *http.Request) error
 		return fmt.Errorf("kiosk cancel modal: get transaction: %w", err)
 	}
 
-	// Verify this transaction was created by the kiosk user.
-	if txn.CreatedByUserID == nil || *txn.CreatedByUserID != user.ID {
-		return &handler.ForbiddenError{Message: "Zugriff verweigert"}
-	}
-
-	if txn.CancelledAt != nil {
-		return &handler.ValidationError{Message: "Transaktion wurde bereits storniert"}
-	}
-
-	if txn.Type == "cancellation" {
-		return &handler.ValidationError{Message: "Stornobuchungen können nicht storniert werden"}
-	}
-
 	settings, err := store.GetSettings(ctx, db)
 	if err != nil {
 		return fmt.Errorf("kiosk cancel modal: get settings: %w", err)
 	}
 
-	if time.Since(txn.CreatedAt) > time.Duration(settings.CancellationMinutes)*time.Minute {
-		return &handler.ValidationError{Message: "Stornierungsfenster abgelaufen"}
+	if err := ledger.CanCancel(handler.ActorFrom(user), txn, settings, time.Now(), ledger.ModeKiosk); err != nil {
+		return err
 	}
 
-	if txn.UserID == nil {
-		return &handler.ValidationError{Message: "Transaktion ist anonymisiert"}
-	}
-
-	// We need the user name for the modal display - fetch it.
+	// We need the user name for the modal display. CanCancel guarantees UserID != nil.
 	targetUser, err := store.GetUserWithBalance(ctx, db, *txn.UserID)
 	if err != nil {
 		return fmt.Errorf("kiosk cancel modal: get target user: %w", err)
@@ -92,40 +75,17 @@ func (h *Handler) KioskCancelTransaction(w http.ResponseWriter, r *http.Request)
 		return &handler.NotFoundError{Message: "Transaktion nicht gefunden"}
 	}
 
-	txn, err := store.GetTransaction(ctx, db, id)
-	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			return &handler.NotFoundError{Message: "Transaktion nicht gefunden"}
-		}
-		return fmt.Errorf("kiosk cancel: get transaction: %w", err)
-	}
-
-	if txn.CreatedByUserID == nil || *txn.CreatedByUserID != user.ID {
-		return &handler.ForbiddenError{Message: "Zugriff verweigert"}
-	}
-
-	if txn.CancelledAt != nil {
-		return &handler.ValidationError{Message: "Transaktion wurde bereits storniert"}
-	}
-
-	if txn.Type == "cancellation" {
-		return &handler.ValidationError{Message: "Stornobuchungen können nicht storniert werden"}
+	if _, err := h.Ledger().Cancel(ctx, ledger.CancelInput{
+		Actor: handler.ActorFrom(user),
+		TxnID: id,
+		Mode:  ledger.ModeKiosk,
+	}); err != nil {
+		return err
 	}
 
 	settings, err := store.GetSettings(ctx, db)
 	if err != nil {
 		return fmt.Errorf("kiosk cancel: get settings: %w", err)
-	}
-
-	if time.Since(txn.CreatedAt) > time.Duration(settings.CancellationMinutes)*time.Minute {
-		return &handler.ValidationError{Message: "Stornierungsfenster abgelaufen"}
-	}
-
-	err = h.Store.WithTx(ctx, func(tx pgx.Tx) error {
-		return store.CancelTransaction(ctx, tx, id, user.ID)
-	})
-	if err != nil {
-		return fmt.Errorf("kiosk cancel: %w", err)
 	}
 
 	// Re-render the kiosk history list.
@@ -134,7 +94,8 @@ func (h *Handler) KioskCancelTransaction(w http.ResponseWriter, r *http.Request)
 		return fmt.Errorf("kiosk cancel: list transactions: %w", err)
 	}
 
-	// Render toast + refreshed history list + close modal.
+	handler.Trigger(w, handler.EventCloseModal)
+
 	h.Renderer.Fragment(w, r, "toast", map[string]string{
 		"Type":    "success",
 		"Message": "Transaktion storniert!",
@@ -146,8 +107,6 @@ func (h *Handler) KioskCancelTransaction(w http.ResponseWriter, r *http.Request)
 		"KioskUserID":  user.ID,
 		"OOB":          true,
 	})
-
-	w.Write([]byte(`<div id="modal" hx-swap-oob="innerHTML" style="display:none"></div>`))
 
 	return nil
 }

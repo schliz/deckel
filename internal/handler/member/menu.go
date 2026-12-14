@@ -6,6 +6,7 @@ import (
 
 	"github.com/schliz/deckel/internal/auth"
 	"github.com/schliz/deckel/internal/handler"
+	"github.com/schliz/deckel/internal/ledger"
 	"github.com/schliz/deckel/internal/middleware"
 	"github.com/schliz/deckel/internal/model"
 	"github.com/schliz/deckel/internal/store"
@@ -13,10 +14,10 @@ import (
 
 // MenuPageData is the view model for the menu page.
 type MenuPageData struct {
-	User       *auth.RequestUser
-	Categories []handler.CategoryWithItems
-	Settings   *model.Settings
-	CSRFToken  string
+	User              *auth.RequestUser
+	Categories        []handler.CategoryWithItems
+	Settings          *model.Settings
+	CSRFToken         string
 	IsBlocked         bool
 	ActivePage        string
 	LowBalanceWarning bool
@@ -57,10 +58,7 @@ func (h *Handler) MenuPage(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	// Determine if user is blocked (at or below hard spending limit).
-	isBlocked := false
-	if settings.HardLimitEnabled && user != nil && !user.SpendingLimitDisabled {
-		isBlocked = user.Balance <= -settings.HardSpendingLimit
-	}
+	isBlocked := user != nil && ledger.IsBlocked(settings, user.SpendingLimitDisabled, user.Balance)
 
 	data := MenuPageData{
 		User:              user,

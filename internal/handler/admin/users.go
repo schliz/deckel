@@ -12,6 +12,8 @@ import (
 	"net/http"
 	"strconv"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/schliz/deckel/internal/auth"
 	"github.com/schliz/deckel/internal/handler"
 	"github.com/schliz/deckel/internal/middleware"
@@ -29,21 +31,6 @@ type AdminUsersPageData struct {
 	Page              int
 	TotalPages        int
 	LowBalanceWarning bool
-}
-
-// rejectKioskTarget returns a ForbiddenError if the target user is a kiosk account.
-func rejectKioskTarget(ctx context.Context, db store.DBTX, id int64) error {
-	u, err := store.GetUserWithBalance(ctx, db, id)
-	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			return &handler.NotFoundError{Message: "Benutzer nicht gefunden"}
-		}
-		return fmt.Errorf("check kiosk target: %w", err)
-	}
-	if u.IsKiosk {
-		return &handler.ForbiddenError{Message: "Diese Aktion ist für Kiosk-Benutzer nicht verfügbar."}
-	}
-	return nil
 }
 
 // userRowData builds the template data map for a user-row fragment.
@@ -114,100 +101,98 @@ func (h *Handler) AdminUserList(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// ToggleActive handles POST /admin/users/{id}/toggle-active.
-func (h *Handler) ToggleActive(w http.ResponseWriter, r *http.Request) error {
+// toggleSpec describes one boolean user flag toggle.
+type toggleSpec struct {
+	action      string // audit action
+	rejectKiosk bool
+	toggle      func(ctx context.Context, db store.DBTX, id int64) error
+	value       func(ub *model.UserWithBalance) bool
+	message     func(ub *model.UserWithBalance) string
+}
+
+// toggleUser runs a flag toggle and its audit event in one transaction and
+// answers with the refreshed user row plus a toast.
+func (h *Handler) toggleUser(w http.ResponseWriter, r *http.Request, spec toggleSpec) error {
 	ctx := r.Context()
 	reqUser := auth.UserFromContext(ctx)
-	db := h.Store.DB()
 
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		return &handler.ValidationError{Message: "ungültige Benutzer-ID"}
 	}
-
-	if id == reqUser.ID {
+	if spec.action == "user.toggle_active" && id == reqUser.ID {
 		return &handler.ForbiddenError{Message: "Du kannst deinen eigenen Account nicht deaktivieren."}
 	}
 
-	if err := store.ToggleActive(ctx, db, id); err != nil {
-		return fmt.Errorf("toggle active: %w", err)
-	}
-
-	ub, err := store.GetUserWithBalance(ctx, db, id)
+	var ub *model.UserWithBalance
+	err = h.Store.WithTx(ctx, func(tx pgx.Tx) error {
+		u, err := store.LockUser(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if spec.rejectKiosk && u.IsKiosk {
+			return &handler.ForbiddenError{Message: "Diese Aktion ist für Kiosk-Benutzer nicht verfügbar."}
+		}
+		if err := spec.toggle(ctx, tx, id); err != nil {
+			return err
+		}
+		ub, err = store.GetUserWithBalance(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		return audit(ctx, tx, reqUser, spec.action, "user", id, map[string]any{
+			"email":     ub.Email,
+			"new_value": spec.value(ub),
+		})
+	})
 	if err != nil {
-		return fmt.Errorf("toggle active: fetch user: %w", err)
+		if errors.Is(err, store.ErrNotFound) {
+			return &handler.NotFoundError{Message: "Benutzer nicht gefunden"}
+		}
+		return fmt.Errorf("%s: %w", spec.action, err)
 	}
 
+	handler.Trigger(w, handler.EventCloseModal)
 	h.Renderer.Fragment(w, r, "user-row", userRowData(*ub, reqUser.ID))
 	h.Renderer.AppendOOB(w, "toast", map[string]string{
 		"Type":    "success",
-		"Message": fmt.Sprintf("Status für %s geändert.", ub.FullName),
+		"Message": spec.message(ub),
 	})
 	return nil
+}
+
+// ToggleActive handles POST /admin/users/{id}/toggle-active.
+func (h *Handler) ToggleActive(w http.ResponseWriter, r *http.Request) error {
+	return h.toggleUser(w, r, toggleSpec{
+		action:  "user.toggle_active",
+		toggle:  store.ToggleActive,
+		value:   func(ub *model.UserWithBalance) bool { return ub.IsActive },
+		message: func(ub *model.UserWithBalance) string { return fmt.Sprintf("Status für %s geändert.", ub.FullName) },
+	})
 }
 
 // ToggleSpendingLimit handles POST /admin/users/{id}/toggle-spending-limit.
 func (h *Handler) ToggleSpendingLimit(w http.ResponseWriter, r *http.Request) error {
-	ctx := r.Context()
-	reqUser := auth.UserFromContext(ctx)
-	db := h.Store.DB()
-
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		return &handler.ValidationError{Message: "ungültige Benutzer-ID"}
-	}
-
-	if err := rejectKioskTarget(ctx, db, id); err != nil {
-		return err
-	}
-
-	if err := store.ToggleSpendingLimit(ctx, db, id); err != nil {
-		return fmt.Errorf("toggle spending limit: %w", err)
-	}
-
-	ub, err := store.GetUserWithBalance(ctx, db, id)
-	if err != nil {
-		return fmt.Errorf("toggle spending limit: fetch user: %w", err)
-	}
-
-	h.Renderer.Fragment(w, r, "user-row", userRowData(*ub, reqUser.ID))
-	h.Renderer.AppendOOB(w, "toast", map[string]string{
-		"Type":    "success",
-		"Message": fmt.Sprintf("Ausgabelimit für %s geändert.", ub.FullName),
+	return h.toggleUser(w, r, toggleSpec{
+		action:      "user.toggle_spending_limit",
+		rejectKiosk: true,
+		toggle:      store.ToggleSpendingLimit,
+		value:       func(ub *model.UserWithBalance) bool { return ub.SpendingLimitDisabled },
+		message: func(ub *model.UserWithBalance) string {
+			return fmt.Sprintf("Ausgabelimit für %s geändert.", ub.FullName)
+		},
 	})
-	return nil
 }
 
 // ToggleBarteamer handles POST /admin/users/{id}/toggle-barteamer.
 func (h *Handler) ToggleBarteamer(w http.ResponseWriter, r *http.Request) error {
-	ctx := r.Context()
-	reqUser := auth.UserFromContext(ctx)
-	db := h.Store.DB()
-
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		return &handler.ValidationError{Message: "ungültige Benutzer-ID"}
-	}
-
-	if err := rejectKioskTarget(ctx, db, id); err != nil {
-		return err
-	}
-
-	if err := store.ToggleBarteamer(ctx, db, id); err != nil {
-		return fmt.Errorf("toggle barteamer: %w", err)
-	}
-
-	ub, err := store.GetUserWithBalance(ctx, db, id)
-	if err != nil {
-		return fmt.Errorf("toggle barteamer: fetch user: %w", err)
-	}
-
-	h.Renderer.Fragment(w, r, "user-row", userRowData(*ub, reqUser.ID))
-	h.Renderer.AppendOOB(w, "toast", map[string]string{
-		"Type":    "success",
-		"Message": fmt.Sprintf("Status für %s geändert.", ub.FullName),
+	return h.toggleUser(w, r, toggleSpec{
+		action:      "user.toggle_barteamer",
+		rejectKiosk: true,
+		toggle:      store.ToggleBarteamer,
+		value:       func(ub *model.UserWithBalance) bool { return ub.IsBarteamer },
+		message:     func(ub *model.UserWithBalance) string { return fmt.Sprintf("Status für %s geändert.", ub.FullName) },
 	})
-	return nil
 }
 
 // ConfirmToggleModal handles GET /admin/users/{id}/confirm-toggle?action=...

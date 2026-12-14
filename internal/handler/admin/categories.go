@@ -11,6 +11,8 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+
 	"github.com/schliz/deckel/internal/auth"
 	"github.com/schliz/deckel/internal/handler"
 	"github.com/schliz/deckel/internal/middleware"
@@ -121,15 +123,17 @@ func (h *Handler) UpdateCategory(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	ctx := r.Context()
-	db := h.Store.DB()
+	user := auth.UserFromContext(ctx)
 
-	if err := store.UpdateCategory(ctx, db, id, name); err != nil {
+	if err := h.mutate(ctx, user, "category.update", "category", map[string]any{"name": name},
+		func(tx pgx.Tx) (int64, error) { return id, store.UpdateCategory(ctx, tx, id, name) }); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return &handler.NotFoundError{Message: "Kategorie nicht gefunden"}
 		}
 		return fmt.Errorf("update category: %w", err)
 	}
 
+	handler.Trigger(w, handler.EventCloseModal)
 	if err := h.renderAdminCategoryList(w, r); err != nil {
 		return err
 	}
@@ -153,9 +157,16 @@ func (h *Handler) CreateCategory(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	ctx := r.Context()
-	db := h.Store.DB()
+	user := auth.UserFromContext(ctx)
 
-	_, err := store.CreateCategory(ctx, db, name)
+	err := h.mutate(ctx, user, "category.create", "category", map[string]any{"name": name},
+		func(tx pgx.Tx) (int64, error) {
+			cat, err := store.CreateCategory(ctx, tx, name)
+			if err != nil {
+				return 0, err
+			}
+			return cat.ID, nil
+		})
 	if err != nil {
 		return fmt.Errorf("create category: %w", err)
 	}
@@ -188,9 +199,10 @@ func (h *Handler) ReorderCategory(w http.ResponseWriter, r *http.Request) error 
 	}
 
 	ctx := r.Context()
-	db := h.Store.DB()
+	user := auth.UserFromContext(ctx)
 
-	if err := store.ReorderCategory(ctx, db, id, direction); err != nil {
+	if err := h.mutate(ctx, user, "category.reorder", "category", map[string]any{"direction": direction},
+		func(tx pgx.Tx) (int64, error) { return id, store.ReorderCategory(ctx, tx, id, direction) }); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return &handler.NotFoundError{Message: "Kategorie nicht gefunden"}
 		}
@@ -229,7 +241,9 @@ func (h *Handler) DeleteCategory(w http.ResponseWriter, r *http.Request) error {
 		return &handler.ValidationError{Message: "Kategorie kann nicht gelöscht werden, da sie noch Artikel enthält"}
 	}
 
-	if err := store.DeleteCategory(ctx, db, id); err != nil {
+	user := auth.UserFromContext(ctx)
+	if err := h.mutate(ctx, user, "category.delete", "category", map[string]any{"name": cat.Name},
+		func(tx pgx.Tx) (int64, error) { return id, store.DeleteCategory(ctx, tx, id) }); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return &handler.NotFoundError{Message: "Kategorie nicht gefunden"}
 		}
@@ -237,6 +251,7 @@ func (h *Handler) DeleteCategory(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	// Render updated category list.
+	handler.Trigger(w, handler.EventCloseModal)
 	if err := h.renderAdminCategoryList(w, r); err != nil {
 		return err
 	}

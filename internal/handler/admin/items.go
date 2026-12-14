@@ -7,16 +7,31 @@ package admin
 import (
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"strconv"
 	"strings"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/schliz/deckel/internal/auth"
 	"github.com/schliz/deckel/internal/handler"
+	"github.com/schliz/deckel/internal/ledger"
 	"github.com/schliz/deckel/internal/middleware"
 	"github.com/schliz/deckel/internal/model"
+	"github.com/schliz/deckel/internal/money"
 	"github.com/schliz/deckel/internal/store"
 )
+
+// parsePrice parses a price field; it must be a valid amount greater than 0.
+func parsePrice(s, label string) (int64, error) {
+	cents, err := money.ParseEuro(s, ledger.MaxPriceCents)
+	switch {
+	case errors.Is(err, money.ErrAmbiguous), errors.Is(err, money.ErrTooLarge):
+		return 0, &handler.ValidationError{Message: label + ": " + err.Error()}
+	case err != nil || cents <= 0:
+		return 0, &handler.ValidationError{Message: label + " muss größer als 0 sein"}
+	}
+	return cents, nil
+}
 
 // CreateItem handles POST /admin/categories/{cat_id}/items to add a new drink item.
 func (h *Handler) CreateItem(w http.ResponseWriter, r *http.Request) error {
@@ -35,26 +50,32 @@ func (h *Handler) CreateItem(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	priceBarteamerF, err := strconv.ParseFloat(handler.NormalizeDecimal(r.FormValue("price_barteamer")), 64)
-	if err != nil || priceBarteamerF <= 0 {
-		return &handler.ValidationError{Message: "Barteamer-Preis muss größer als 0 sein"}
+	priceBarteamer, err := parsePrice(r.FormValue("price_barteamer"), "Barteamer-Preis")
+	if err != nil {
+		return err
 	}
-	priceHelferF, err := strconv.ParseFloat(handler.NormalizeDecimal(r.FormValue("price_helfer")), 64)
-	if err != nil || priceHelferF <= 0 {
-		return &handler.ValidationError{Message: "Helfer-Preis muss größer als 0 sein"}
+	priceHelfer, err := parsePrice(r.FormValue("price_helfer"), "Helfer-Preis")
+	if err != nil {
+		return err
 	}
-
-	priceBarteamer := int64(math.Round(priceBarteamerF * 100))
-	priceHelfer := int64(math.Round(priceHelferF * 100))
 
 	ctx := r.Context()
-	db := h.Store.DB()
+	user := auth.UserFromContext(ctx)
 
-	_, err = store.CreateItem(ctx, db, &model.Item{
-		CategoryID:     catID,
-		Name:           name,
-		PriceBarteamer: priceBarteamer,
-		PriceHelfer:    priceHelfer,
+	err = h.mutate(ctx, user, "item.create", "item", map[string]any{
+		"name": name, "category_id": catID,
+		"price_barteamer_cents": priceBarteamer, "price_helfer_cents": priceHelfer,
+	}, func(tx pgx.Tx) (int64, error) {
+		item, err := store.CreateItem(ctx, tx, &model.Item{
+			CategoryID:     catID,
+			Name:           name,
+			PriceBarteamer: priceBarteamer,
+			PriceHelfer:    priceHelfer,
+		})
+		if err != nil {
+			return 0, err
+		}
+		return item.ID, nil
 	})
 	if err != nil {
 		return fmt.Errorf("create item: %w", err)
@@ -86,9 +107,10 @@ func (h *Handler) ReorderItem(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	ctx := r.Context()
-	db := h.Store.DB()
+	user := auth.UserFromContext(ctx)
 
-	if err := store.ReorderItem(ctx, db, id, direction); err != nil {
+	if err := h.mutate(ctx, user, "item.reorder", "item", map[string]any{"direction": direction},
+		func(tx pgx.Tx) (int64, error) { return id, store.ReorderItem(ctx, tx, id, direction) }); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return &handler.NotFoundError{Message: "Artikel nicht gefunden"}
 		}
@@ -148,28 +170,30 @@ func (h *Handler) UpdateItem(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	priceBarteamerF, err := strconv.ParseFloat(handler.NormalizeDecimal(r.FormValue("price_barteamer")), 64)
-	if err != nil || priceBarteamerF <= 0 {
-		return &handler.ValidationError{Message: "Barteamer-Preis muss größer als 0 sein"}
+	priceBarteamer, err := parsePrice(r.FormValue("price_barteamer"), "Barteamer-Preis")
+	if err != nil {
+		return err
 	}
-	priceHelferF, err := strconv.ParseFloat(handler.NormalizeDecimal(r.FormValue("price_helfer")), 64)
-	if err != nil || priceHelferF <= 0 {
-		return &handler.ValidationError{Message: "Helfer-Preis muss größer als 0 sein"}
+	priceHelfer, err := parsePrice(r.FormValue("price_helfer"), "Helfer-Preis")
+	if err != nil {
+		return err
 	}
-
-	priceBarteamer := int64(math.Round(priceBarteamerF * 100))
-	priceHelfer := int64(math.Round(priceHelferF * 100))
 
 	ctx := r.Context()
-	db := h.Store.DB()
+	user := auth.UserFromContext(ctx)
 
-	if err := store.UpdateItem(ctx, db, id, name, priceBarteamer, priceHelfer); err != nil {
+	if err := h.mutate(ctx, user, "item.update", "item", map[string]any{
+		"name": name, "price_barteamer_cents": priceBarteamer, "price_helfer_cents": priceHelfer,
+	}, func(tx pgx.Tx) (int64, error) {
+		return id, store.UpdateItem(ctx, tx, id, name, priceBarteamer, priceHelfer)
+	}); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return &handler.NotFoundError{Message: "Artikel nicht gefunden"}
 		}
 		return fmt.Errorf("update item: %w", err)
 	}
 
+	handler.Trigger(w, handler.EventCloseModal)
 	if err := h.renderAdminCategoryList(w, r); err != nil {
 		return err
 	}
@@ -205,13 +229,16 @@ func (h *Handler) SoftDeleteItem(w http.ResponseWriter, r *http.Request) error {
 		return &handler.NotFoundError{Message: "Artikel nicht gefunden"}
 	}
 
-	if err := store.SoftDeleteItem(ctx, db, id); err != nil {
+	user := auth.UserFromContext(ctx)
+	if err := h.mutate(ctx, user, "item.delete", "item", map[string]any{"name": item.Name},
+		func(tx pgx.Tx) (int64, error) { return id, store.SoftDeleteItem(ctx, tx, id) }); err != nil {
 		if errors.Is(err, store.ErrNotFound) {
 			return &handler.NotFoundError{Message: "Artikel nicht gefunden"}
 		}
 		return fmt.Errorf("soft delete item: %w", err)
 	}
 
+	handler.Trigger(w, handler.EventCloseModal)
 	if err := h.renderAdminCategoryList(w, r); err != nil {
 		return err
 	}

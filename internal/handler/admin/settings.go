@@ -1,20 +1,24 @@
 package admin
 
 import (
-	"bytes"
+	"context"
+	"errors"
 	"fmt"
-	"log"
-	"math"
+	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
-	"text/template"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/schliz/deckel/internal/auth"
 	"github.com/schliz/deckel/internal/handler"
-	"github.com/schliz/deckel/internal/mail"
+	"github.com/schliz/deckel/internal/ledger"
 	"github.com/schliz/deckel/internal/middleware"
 	"github.com/schliz/deckel/internal/model"
+	"github.com/schliz/deckel/internal/money"
+	"github.com/schliz/deckel/internal/service/reminders"
 	"github.com/schliz/deckel/internal/store"
 )
 
@@ -26,6 +30,9 @@ type AdminSettingsPageData struct {
 	ActivePage        string
 	LowBalanceWarning bool
 	AnonymizationRuns []model.AnonymizationRun
+	// SMTPPasswordSet reports whether an SMTP password is stored. The password
+	// itself is never rendered (Settings.SMTPPassword is blanked).
+	SMTPPasswordSet bool
 }
 
 // AdminSettingsPage renders the admin settings page.
@@ -44,6 +51,9 @@ func (h *Handler) AdminSettingsPage(w http.ResponseWriter, r *http.Request) erro
 		return fmt.Errorf("admin settings: list anonymization runs: %w", err)
 	}
 
+	passwordSet := settings.SMTPPassword != ""
+	settings.SMTPPassword = ""
+
 	data := AdminSettingsPageData{
 		User:              user,
 		Settings:          settings,
@@ -51,40 +61,82 @@ func (h *Handler) AdminSettingsPage(w http.ResponseWriter, r *http.Request) erro
 		ActivePage:        "admin-settings",
 		LowBalanceWarning: handler.IsLowBalance(user, settings),
 		AnonymizationRuns: anonymizationRuns,
+		SMTPPasswordSet:   passwordSet,
 	}
 
 	h.Renderer.Page(w, r, "admin/settings", data)
 	return nil
 }
 
-// parseEuroToCents parses a Euro string (e.g. "12.50" or "12,50") and returns cents as int64.
-// Accepts both period and comma as decimal separator.
-func parseEuroToCents(s string) (int64, error) {
-	f, err := strconv.ParseFloat(handler.NormalizeDecimal(s), 64)
-	if err != nil {
-		return 0, err
+// settingsAmount parses a euro settings field. signed fields (warning limit,
+// custom booking bounds) may be negative.
+func settingsAmount(raw string, signed bool, label string) (int64, error) {
+	var v int64
+	var err error
+	if signed {
+		v, err = money.ParseEuroSigned(raw, ledger.MaxLimitCents)
+	} else {
+		v, err = money.ParseEuro(raw, ledger.MaxLimitCents)
 	}
-	return int64(math.Round(f * 100)), nil
+	if err != nil {
+		if errors.Is(err, money.ErrAmbiguous) || errors.Is(err, money.ErrTooLarge) {
+			return 0, &handler.ValidationError{Message: label + ": " + err.Error()}
+		}
+		return 0, &handler.ValidationError{Message: "Ungültiger Wert für " + label}
+	}
+	return v, nil
+}
+
+// changedSettings lists the names of the form fields that differ between old
+// and updated. Secrets are reported by name only, never by value.
+func changedSettings(old, updated *model.Settings) []string {
+	var changed []string
+	add := func(name string, differs bool) {
+		if differs {
+			changed = append(changed, name)
+		}
+	}
+	add("warning_limit", old.WarningLimit != updated.WarningLimit)
+	add("hard_spending_limit", old.HardSpendingLimit != updated.HardSpendingLimit)
+	add("hard_limit_enabled", old.HardLimitEnabled != updated.HardLimitEnabled)
+	add("custom_tx_min", old.CustomTxMin != updated.CustomTxMin)
+	add("custom_tx_max", old.CustomTxMax != updated.CustomTxMax)
+	add("max_item_quantity", old.MaxItemQuantity != updated.MaxItemQuantity)
+	add("cancellation_minutes", old.CancellationMinutes != updated.CancellationMinutes)
+	add("pagination_size", old.PaginationSize != updated.PaginationSize)
+	add("anonymize_after_months", old.AnonymizeAfterMonths != updated.AnonymizeAfterMonths)
+	add("smtp_host", old.SMTPHost != updated.SMTPHost)
+	add("smtp_port", old.SMTPPort != updated.SMTPPort)
+	add("smtp_user", old.SMTPUser != updated.SMTPUser)
+	add("smtp_password", old.SMTPPassword != updated.SMTPPassword)
+	add("smtp_from", old.SMTPFrom != updated.SMTPFrom)
+	add("smtp_from_name", old.SMTPFromName != updated.SMTPFromName)
+	add("email_subject", old.EmailSubject != updated.EmailSubject)
+	add("email_template", old.EmailTemplate != updated.EmailTemplate)
+	return changed
 }
 
 // SaveSettings handles POST /admin/settings to update all settings.
 func (h *Handler) SaveSettings(w http.ResponseWriter, r *http.Request) error {
 	// Parse Euro fields to cents.
-	warningLimit, err := parseEuroToCents(r.FormValue("warning_limit"))
+	warningLimit, err := settingsAmount(r.FormValue("warning_limit"), true, "Warnlimit")
 	if err != nil {
-		return &handler.ValidationError{Message: "Ungültiger Wert für Warnlimit"}
+		return err
 	}
-	hardSpendingLimit, err := parseEuroToCents(r.FormValue("hard_spending_limit"))
+	hardSpendingLimit, err := settingsAmount(r.FormValue("hard_spending_limit"), false, "Ausgabelimit")
 	if err != nil {
-		return &handler.ValidationError{Message: "Ungültiger Wert für Ausgabelimit"}
+		return err
 	}
-	customTxMin, err := parseEuroToCents(r.FormValue("custom_tx_min"))
+	customTxMin, err := settingsAmount(r.FormValue("custom_tx_min"), true, "Eigenbuchung Min")
 	if err != nil {
-		return &handler.ValidationError{Message: "Ungültiger Wert für Eigenbuchung Min"}
+		return err
 	}
-	customTxMax, err := parseEuroToCents(r.FormValue("custom_tx_max"))
+	customTxMax, err := settingsAmount(r.FormValue("custom_tx_max"), true, "Eigenbuchung Max")
 	if err != nil {
-		return &handler.ValidationError{Message: "Ungültiger Wert für Eigenbuchung Max"}
+		return err
+	}
+	if customTxMin > customTxMax {
+		return &handler.ValidationError{Message: "Eigenbuchung Min darf nicht größer als Max sein"}
 	}
 
 	// Parse integer fields.
@@ -140,7 +192,9 @@ func (h *Handler) SaveSettings(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	// Store limits as negative values (convention: limits are negative cents).
+	passwordInput := r.FormValue("smtp_password")
+	clearPassword := r.FormValue("smtp_password_clear") == "true"
+
 	s := &model.Settings{
 		WarningLimit:         warningLimit,
 		HardSpendingLimit:    hardSpendingLimit,
@@ -153,7 +207,6 @@ func (h *Handler) SaveSettings(w http.ResponseWriter, r *http.Request) error {
 		SMTPHost:             smtpHost,
 		SMTPPort:             smtpPort,
 		SMTPUser:             smtpUser,
-		SMTPPassword:         r.FormValue("smtp_password"),
 		SMTPFrom:             smtpFrom,
 		SMTPFromName:         smtpFromName,
 		EmailSubject:         emailSubject,
@@ -162,9 +215,33 @@ func (h *Handler) SaveSettings(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	ctx := r.Context()
-	db := h.Store.DB()
+	user := auth.UserFromContext(ctx)
 
-	if err := store.UpdateSettings(ctx, db, s); err != nil {
+	err = h.Store.WithTx(ctx, func(tx pgx.Tx) error {
+		old, err := store.GetSettings(ctx, tx)
+		if err != nil {
+			return err
+		}
+
+		// An empty password field keeps the stored password; the explicit
+		// clear checkbox removes it.
+		switch {
+		case clearPassword:
+			s.SMTPPassword = ""
+		case passwordInput == "":
+			s.SMTPPassword = old.SMTPPassword
+		default:
+			s.SMTPPassword = passwordInput
+		}
+
+		if err := store.UpdateSettings(ctx, tx, s); err != nil {
+			return err
+		}
+		return audit(ctx, tx, user, "settings.update", "settings", 0, map[string]any{
+			"changed": changedSettings(old, s),
+		})
+	})
+	if err != nil {
 		return fmt.Errorf("save settings: %w", err)
 	}
 
@@ -175,13 +252,21 @@ func (h *Handler) SaveSettings(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
+// reminderTexts returns the modal title and the limit description for a limit type.
+func reminderTexts(settings *model.Settings, limitType string) (title, description string) {
+	if limitType == reminders.LimitWarning {
+		return "Erinnerung: Warnlimit", fmt.Sprintf("unter dem Warnlimit (%s)", money.Format(settings.WarningLimit))
+	}
+	return "Erinnerung: Ausgabelimit", fmt.Sprintf("unter dem Ausgabelimit (%s)", money.Format(-settings.HardSpendingLimit))
+}
+
 // SendRemindersModal renders a confirmation modal showing how many users would receive reminders.
 func (h *Handler) SendRemindersModal(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	db := h.Store.DB()
 
 	limitType := r.URL.Query().Get("type")
-	if limitType != "warning" && limitType != "hard" {
+	if limitType != reminders.LimitWarning && limitType != reminders.LimitHard {
 		return &handler.ValidationError{Message: "Ungültiger Typ"}
 	}
 
@@ -189,30 +274,12 @@ func (h *Handler) SendRemindersModal(w http.ResponseWriter, r *http.Request) err
 	if err != nil {
 		return fmt.Errorf("send reminders modal: get settings: %w", err)
 	}
-
-	users, err := store.ListActiveUsersWithBalance(ctx, db)
+	rcpts, err := reminders.Recipients(ctx, db, settings, limitType)
 	if err != nil {
-		return fmt.Errorf("send reminders modal: list users: %w", err)
+		return fmt.Errorf("send reminders modal: %w", err)
 	}
-
-	var threshold int64
-	var title, description string
-	if limitType == "warning" {
-		threshold = settings.WarningLimit
-		title = "Erinnerung: Warnlimit"
-		description = fmt.Sprintf("unter dem Warnlimit (%s)", formatCentsToEuro(settings.WarningLimit))
-	} else {
-		threshold = -settings.HardSpendingLimit
-		title = "Erinnerung: Ausgabelimit"
-		description = fmt.Sprintf("unter dem Ausgabelimit (%s)", formatCentsToEuro(-settings.HardSpendingLimit))
-	}
-
-	var count int
-	for _, u := range users {
-		if u.Balance < threshold {
-			count++
-		}
-	}
+	count := len(rcpts)
+	title, description := reminderTexts(settings, limitType)
 
 	data := map[string]any{
 		"Title":     title,
@@ -226,94 +293,72 @@ func (h *Handler) SendRemindersModal(w http.ResponseWriter, r *http.Request) err
 	return nil
 }
 
-// SendReminders sends balance reminder emails to active users below the specified limit.
+// reminderTimeout bounds one background reminder run.
+const reminderTimeout = 15 * time.Minute
+
+// SendReminders validates the request and starts the reminder mailing in a
+// background goroutine; the response returns immediately. The result is logged
+// and written to the audit log.
 func (h *Handler) SendReminders(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	db := h.Store.DB()
+	user := auth.UserFromContext(ctx)
 
 	limitType := r.URL.Query().Get("type")
-	if limitType != "warning" && limitType != "hard" {
+	if limitType != reminders.LimitWarning && limitType != reminders.LimitHard {
 		return &handler.ValidationError{Message: "Ungültiger Typ"}
-	}
-
-	users, err := store.ListActiveUsersWithBalance(ctx, db)
-	if err != nil {
-		return fmt.Errorf("send reminders: list users: %w", err)
 	}
 
 	settings, err := store.GetSettings(ctx, db)
 	if err != nil {
 		return fmt.Errorf("send reminders: get settings: %w", err)
 	}
-
-	var threshold int64
-	if limitType == "warning" {
-		threshold = settings.WarningLimit
-	} else {
-		threshold = -settings.HardSpendingLimit
-	}
-
-	tmpl, err := template.New("email").Parse(settings.EmailTemplate)
-	if err != nil {
+	if _, err := reminders.ParseTemplate(settings.EmailTemplate); err != nil {
 		return &handler.ValidationError{Message: "E-Mail-Template ist ungültig: " + err.Error()}
 	}
-
-	mailer := &mail.Mailer{
-		Host:     settings.SMTPHost,
-		Port:     strconv.Itoa(settings.SMTPPort),
-		Username: settings.SMTPUser,
-		Password: settings.SMTPPassword,
-		From:     settings.SMTPFrom,
-		FromName: settings.SMTPFromName,
+	rcpts, err := reminders.Recipients(ctx, db, settings, limitType)
+	if err != nil {
+		return fmt.Errorf("send reminders: %w", err)
+	}
+	if len(rcpts) == 0 {
+		handler.Trigger(w, handler.EventCloseModal)
+		h.Renderer.Fragment(w, r, "toast", map[string]string{
+			"Type":    "info",
+			"Message": "Keine Empfänger unter dem gewählten Limit",
+		})
+		return nil
 	}
 
-	var successes, failures int
-	for _, u := range users {
-		if u.Balance >= threshold {
-			continue
-		}
-
-		var buf bytes.Buffer
-		data := map[string]string{
-			"Name":      u.FullName,
-			"FirstName": u.GivenName,
-			"Balance":   formatCentsToEuro(u.Balance),
-		}
-		if err := tmpl.Execute(&buf, data); err != nil {
-			log.Printf("send reminders: render template for %s: %v", u.Email, err)
-			failures++
-			continue
-		}
-
-		if err := mailer.Send(u.Email, settings.EmailSubject, buf.String()); err != nil {
-			log.Printf("send reminders: send to %s: %v", u.Email, err)
-			failures++
-			continue
-		}
-		successes++
+	if err := audit(ctx, db, user, "reminders.send_started", "", 0, map[string]any{
+		"type": limitType, "recipients": len(rcpts),
+	}); err != nil {
+		return fmt.Errorf("send reminders: audit: %w", err)
 	}
 
-	toastType := "success"
-	if successes == 0 && failures > 0 {
-		toastType = "error"
-	} else if failures > 0 {
-		toastType = "warning"
-	}
+	// The request context is cancelled when the response is written.
+	bgCtx := context.WithoutCancel(ctx)
+	st := h.Store
+	go func() {
+		bgCtx, cancel := context.WithTimeout(bgCtx, reminderTimeout)
+		defer cancel()
 
-	msg := fmt.Sprintf("%d Emails gesendet, %d Fehler", successes, failures)
+		sent, failed, err := reminders.SendTo(bgCtx, reminders.NewMailer(settings), settings, rcpts)
+		details := map[string]any{"type": limitType, "sent": sent, "failed": failed}
+		if err != nil {
+			details["error"] = err.Error()
+			slog.Error("reminders: run aborted", "type", limitType, "sent", sent, "failed", failed, "error", err)
+		} else {
+			slog.Info("reminders: run finished", "type", limitType, "sent", sent, "failed", failed)
+		}
+		if err := audit(bgCtx, st.DB(), user, "reminders.send_finished", "", 0, details); err != nil {
+			slog.Error("reminders: audit result", "error", err)
+		}
+	}()
+
+	handler.Trigger(w, handler.EventCloseModal)
 	h.Renderer.Fragment(w, r, "toast", map[string]string{
-		"Type":    toastType,
-		"Message": msg,
+		"Type":    "success",
+		"Message": "Versand an " + strconv.Itoa(len(rcpts)) + " Empfänger gestartet",
 	})
 	return nil
-}
-
-// formatCentsToEuro formats a cent amount as a Euro string (e.g. -150 → "-1.50 EUR").
-func formatCentsToEuro(cents int64) string {
-	sign := ""
-	if cents < 0 {
-		sign = "-"
-		cents = -cents
-	}
-	return fmt.Sprintf("%s%d.%02d EUR", sign, cents/100, cents%100)
 }

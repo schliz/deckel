@@ -3,12 +3,12 @@ package handler
 import (
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
-	"strings"
 
 	"github.com/schliz/deckel/internal/auth"
 	"github.com/schliz/deckel/internal/config"
+	"github.com/schliz/deckel/internal/ledger"
 	"github.com/schliz/deckel/internal/model"
 	"github.com/schliz/deckel/internal/render"
 	"github.com/schliz/deckel/internal/store"
@@ -23,6 +23,9 @@ type Base struct {
 	Renderer *render.Renderer
 	Config   *config.Config
 }
+
+// Ledger returns the booking service backed by the store.
+func (b *Base) Ledger() *ledger.Service { return ledger.New(b.Store) }
 
 // CategoryWithItems groups a category with its active items. It's used
 // across the menu, kiosk, and admin-menu views.
@@ -78,6 +81,11 @@ func (h *Base) Wrap(fn AppHandler) http.HandlerFunc {
 }
 
 // handleError maps error types to HTTP status codes and renders an appropriate response.
+//
+// Headers (Content-Type and, for HTMX, HX-Reswap: none) are set before
+// WriteHeader, since later changes are ignored. HTMX clients are configured to
+// swap 4xx/5xx responses; with Reswap "none" only the out-of-band toast is
+// applied and the page stays as it is.
 func (h *Base) handleError(w http.ResponseWriter, r *http.Request, err error) {
 	code := http.StatusInternalServerError
 	msg := "Interner Serverfehler"
@@ -86,25 +94,45 @@ func (h *Base) handleError(w http.ResponseWriter, r *http.Request, err error) {
 	var notFound *NotFoundError
 	var forbidden *ForbiddenError
 	var validation *ValidationError
+	var ledgerErr *ledger.Error
 
 	switch {
 	case errors.As(err, &notFound):
-		code = http.StatusNotFound
-		msg = notFound.Error()
-		title = "Seite nicht gefunden"
+		code, msg, title = http.StatusNotFound, notFound.Error(), "Seite nicht gefunden"
 	case errors.As(err, &forbidden):
-		code = http.StatusForbidden
-		msg = forbidden.Error()
-		title = "Zugriff verweigert"
+		code, msg, title = http.StatusForbidden, forbidden.Error(), "Zugriff verweigert"
 	case errors.As(err, &validation):
-		code = http.StatusBadRequest
-		msg = validation.Error()
-		title = "Ungültige Eingabe"
+		code, msg, title = http.StatusBadRequest, validation.Error(), "Ungültige Eingabe"
+	case errors.As(err, &ledgerErr):
+		msg = ledgerErr.Msg
+		switch ledgerErr.Kind {
+		case ledger.NotFound:
+			code, title = http.StatusNotFound, "Nicht gefunden"
+		case ledger.Forbidden:
+			code, title = http.StatusForbidden, "Zugriff verweigert"
+		case ledger.Conflict:
+			code, title = http.StatusConflict, "Konflikt"
+		default:
+			code, title = http.StatusBadRequest, "Ungültige Eingabe"
+		}
+	case errors.Is(err, store.ErrNotFound):
+		code, msg, title = http.StatusNotFound, "Nicht gefunden", "Seite nicht gefunden"
 	default:
-		log.Printf("ERROR: %v", err)
+		slog.Error("request failed", "method", r.Method, "path", r.URL.Path, "error", err)
 	}
 
+	h.writeError(w, r, code, title, msg)
+}
+
+// writeError renders an error response in the form the client expects.
+func (h *Base) writeError(w http.ResponseWriter, r *http.Request, code int, title, msg string) {
+	hdr := w.Header()
+	hdr.Set("Content-Type", "text/html; charset=utf-8")
+	// An event queued by the handler (e.g. closeModal) must not fire for a failed request.
+	hdr.Del("HX-Trigger")
+
 	if IsHTMX(r) {
+		hdr.Set("HX-Reswap", "none")
 		w.WriteHeader(code)
 		h.Renderer.Fragment(w, r, "toast", map[string]string{
 			"Type":    "error",
@@ -130,23 +158,8 @@ func (h *Base) RenderErrorPage(w http.ResponseWriter, r *http.Request, code int,
 // NotFoundHandler returns a handler for unmatched routes.
 func (h *Base) NotFoundHandler() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if IsHTMX(r) {
-			w.WriteHeader(http.StatusNotFound)
-			h.Renderer.Fragment(w, r, "toast", map[string]string{
-				"Type":    "error",
-				"Message": "Seite nicht gefunden",
-			})
-			return
-		}
-		w.WriteHeader(http.StatusNotFound)
-		h.RenderErrorPage(w, r, http.StatusNotFound, "Seite nicht gefunden", "Die angeforderte Seite wurde nicht gefunden.")
+		h.writeError(w, r, http.StatusNotFound, "Seite nicht gefunden", "Die angeforderte Seite wurde nicht gefunden.")
 	}
-}
-
-// NormalizeDecimal replaces comma with period so that German-locale decimal
-// inputs like "1,50" are accepted by strconv.ParseFloat.
-func NormalizeDecimal(s string) string {
-	return strings.ReplaceAll(strings.TrimSpace(s), ",", ".")
 }
 
 // ValidateTextLen validates that s is at most maxLen bytes. Returns a
@@ -161,19 +174,6 @@ func ValidateTextLen(s string, maxLen int, field string) error {
 // IsHTMX checks if the request was made by HTMX.
 func IsHTMX(r *http.Request) bool {
 	return r.Header.Get("HX-Request") == "true"
-}
-
-// FormatEuroCentsExport formats cents as "X,YY" for CSV export.
-func FormatEuroCentsExport(cents int64) string {
-	negative := cents < 0
-	if negative {
-		cents = -cents
-	}
-	prefix := ""
-	if negative {
-		prefix = "-"
-	}
-	return fmt.Sprintf("%s%d,%02d", prefix, cents/100, cents%100)
 }
 
 // IsLowBalance returns true if the user's balance is below the warning limit.
