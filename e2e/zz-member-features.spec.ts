@@ -15,9 +15,14 @@ test.describe('Member features', () => {
     const before = await profileBalance(page);
     await page.goto('/');
     await bierRow(page).click();
+    // Opened by pointer: the dialog itself has focus, not its first button
+    // (iOS Safari would draw a focus ring on that button).
+    await expect(page.locator('#modal dialog[open]')).toBeVisible();
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('DIALOG');
     await page.locator('#order-confirm-btn').click();
     const dialog = page.locator('#modal dialog[open]');
     await expect(dialog).toContainText('Bestellung gebucht!');
+    expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('DIALOG');
 
     // Fills the viewport and offers exactly one button (no undo next to OK).
     const box = await dialog.locator('.modal-box').boundingBox();

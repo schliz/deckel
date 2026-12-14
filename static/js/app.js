@@ -150,6 +150,22 @@
 
   function modalHost() { return doc.getElementById('modal'); }
 
+  // Input modality on <html data-input="keyboard|pointer">. Focus rings are
+  // only drawn for keyboard use (CSS), and dialogs opened by touch or mouse
+  // focus themselves instead of their first button: iOS Safari otherwise
+  // rings the first button of every dialog after a tap.
+  function setInputModality(kind) {
+    if (doc.documentElement.getAttribute('data-input') !== kind) {
+      doc.documentElement.setAttribute('data-input', kind);
+    }
+  }
+  doc.addEventListener('keydown', function (evt) {
+    if (evt.metaKey || evt.ctrlKey || evt.altKey) return;
+    setInputModality('keyboard');
+  }, true);
+  doc.addEventListener('pointerdown', function () { setInputModality('pointer'); }, true);
+  function usingKeyboard() { return doc.documentElement.getAttribute('data-input') === 'keyboard'; }
+
   function openPendingModal() {
     var host = modalHost();
     if (!host) return;
@@ -159,6 +175,10 @@
       dialog.showModal();
     } catch (e) {
       return;
+    }
+    if (!usingKeyboard()) {
+      dialog.setAttribute('tabindex', '-1');
+      dialog.focus({ preventScroll: true });
     }
     // Compatibility hook: DaisyUI treats .modal-open like [open]; selectors in
     // tests and styles can rely on it.

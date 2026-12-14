@@ -235,7 +235,7 @@ button, a, [role="button"], input, select, label { touch-action: manipulation; }
 .tap-row:has(> .tap-row-main[role="button"]:active) {
   background-color: color-mix(in oklab, var(--color-base-content) 11%, transparent);
 }
-.tap-row:has(> .tap-row-main[role="button"]:focus-visible) {
+[data-input="keyboard"] .tap-row:has(> .tap-row-main[role="button"]:focus-visible) {
   outline: 2px solid var(--color-primary);
   outline-offset: -2px;
 }
@@ -260,6 +260,13 @@ button, a, [role="button"], input, select, label { touch-action: manipulation; }
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
+
+/* No focus rings until the keyboard is used (data-input is set by app.js):
+   iOS Safari marks programmatic focus as :focus-visible even after a tap.
+   Text fields keep their :focus styling for typing. */
+html:not([data-input="keyboard"]) :focus-visible { outline: none; }
+html:not([data-input="keyboard"]) .btn:focus-visible { box-shadow: none; }
+dialog.modal:focus, dialog.modal:focus-visible { outline: none; }
 
 /* Current page in the nav: a quiet primary tint instead of daisyUI's solid
    neutral (black in corporate2). */
