@@ -2,6 +2,8 @@ module github.com/schliz/deckel
 
 go 1.27
 
+toolchain go1.27.5
+
 require (
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/pressly/goose/v3 v3.30.2

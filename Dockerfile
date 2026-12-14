@@ -10,7 +10,7 @@ COPY internal/ ./internal/
 RUN npx @tailwindcss/cli -i static/css/input.css -o static/css/styles.css --minify
 
 # Stage 2: Build Go binary
-FROM golang:1.27-alpine AS builder
+FROM golang:1.27.5-alpine AS builder
 ARG TARGETARCH
 # Defaults produce a stripped release build; for a coverage-instrumented build
 # override with --build-arg GO_LDFLAGS="" --build-arg GO_COVER=-cover

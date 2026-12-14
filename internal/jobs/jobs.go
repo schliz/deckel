@@ -241,7 +241,8 @@ func runStatements(ctx context.Context, st *store.Store, s *model.Settings, now 
 		slog.Warn("monthly statements skipped: SMTP host not configured")
 		return nil
 	}
-	from, to := PreviousMonth(now)
+	// The period is the month before the occurrence, not before "now".
+	from, to := PreviousMonth(StatementOccurrence(now))
 	lines, err := store.MonthlyStatements(ctx, db, from, to)
 	if err != nil {
 		return err

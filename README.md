@@ -15,6 +15,8 @@ After connecting an OIDC IdP the app is available at `http://localhost:4180`. Po
 
 ## Deployment and authentication
 
+Upgrading an existing deployment? Read [docs/UPGRADING.md](docs/UPGRADING.md) first.
+
 Deckel does not authenticate users itself. It trusts identity headers set by
 [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/), which is configured through the
 alpha config file `deploy/oauth2-proxy/alpha.yml`. The file injects:
