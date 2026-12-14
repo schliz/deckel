@@ -14,7 +14,7 @@ import (
 // category, ordered by sort_order.
 func ListItemsByCategory(ctx context.Context, db DBTX, categoryID int64) ([]model.Item, error) {
 	rows, err := db.Query(ctx, `
-		SELECT id, category_id, name, price_barteamer, price_helfer, sort_order, deleted_at, created_at, updated_at
+		SELECT `+itemColumns+`
 		FROM items
 		WHERE category_id = $1 AND deleted_at IS NULL
 		ORDER BY sort_order, id`, categoryID)
@@ -26,7 +26,7 @@ func ListItemsByCategory(ctx context.Context, db DBTX, categoryID int64) ([]mode
 	var items []model.Item
 	for rows.Next() {
 		var it model.Item
-		if err := rows.Scan(&it.ID, &it.CategoryID, &it.Name, &it.PriceBarteamer, &it.PriceHelfer, &it.SortOrder, &it.DeletedAt, &it.CreatedAt, &it.UpdatedAt); err != nil {
+		if err := scanItem(rows, &it); err != nil {
 			return nil, fmt.Errorf("list items scan: %w", err)
 		}
 		items = append(items, it)
@@ -40,11 +40,10 @@ func ListItemsByCategory(ctx context.Context, db DBTX, categoryID int64) ([]mode
 // GetItem returns an item by ID, including soft-deleted items.
 func GetItem(ctx context.Context, db DBTX, id int64) (*model.Item, error) {
 	var it model.Item
-	err := db.QueryRow(ctx, `
-		SELECT id, category_id, name, price_barteamer, price_helfer, sort_order, deleted_at, created_at, updated_at
-		FROM items WHERE id = $1`, id).Scan(
-		&it.ID, &it.CategoryID, &it.Name, &it.PriceBarteamer, &it.PriceHelfer, &it.SortOrder, &it.DeletedAt, &it.CreatedAt, &it.UpdatedAt,
-	)
+	row := db.QueryRow(ctx, `
+		SELECT `+itemColumns+`
+		FROM items WHERE id = $1`, id)
+	err := scanItem(row, &it)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
@@ -58,13 +57,12 @@ func GetItem(ctx context.Context, db DBTX, id int64) (*model.Item, error) {
 // current maximum within the same category so the new item appears last.
 func CreateItem(ctx context.Context, db DBTX, item *model.Item) (*model.Item, error) {
 	var it model.Item
-	err := db.QueryRow(ctx, `
+	row := db.QueryRow(ctx, `
 		INSERT INTO items (category_id, name, price_barteamer, price_helfer, sort_order)
 		VALUES ($1, $2, $3, $4, COALESCE((SELECT MAX(sort_order) FROM items WHERE category_id = $1 AND deleted_at IS NULL), 0) + 1)
-		RETURNING id, category_id, name, price_barteamer, price_helfer, sort_order, deleted_at, created_at, updated_at`,
-		item.CategoryID, item.Name, item.PriceBarteamer, item.PriceHelfer).Scan(
-		&it.ID, &it.CategoryID, &it.Name, &it.PriceBarteamer, &it.PriceHelfer, &it.SortOrder, &it.DeletedAt, &it.CreatedAt, &it.UpdatedAt,
-	)
+		RETURNING `+itemColumns,
+		item.CategoryID, item.Name, item.PriceBarteamer, item.PriceHelfer)
+	err := scanItem(row, &it)
 	if err != nil {
 		return nil, fmt.Errorf("create item: %w", err)
 	}

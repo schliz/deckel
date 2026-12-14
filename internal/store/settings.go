@@ -3,12 +3,74 @@ package store
 import (
 	"context"
 	"fmt"
+	"sync"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/schliz/deckel/internal/model"
 )
 
-// GetSettings reads the singleton settings row (id=1).
+// settingsCacheTTL bounds how long a settings snapshot is served from memory.
+const settingsCacheTTL = 5 * time.Second
+
+// settingsCache is a process-local cache of the settings singleton. gen is
+// bumped on every invalidation so that a read that started before an
+// invalidation cannot repopulate the cache with stale data.
+var settingsCache struct {
+	mu      sync.Mutex
+	value   model.Settings
+	expires time.Time
+	valid   bool
+	gen     uint64
+}
+
+// InvalidateSettingsCache drops the cached settings snapshot.
+func InvalidateSettingsCache() {
+	settingsCache.mu.Lock()
+	settingsCache.valid = false
+	settingsCache.gen++
+	settingsCache.mu.Unlock()
+}
+
+// GetSettings reads the singleton settings row (id=1). Reads through a
+// connection pool are served from an in-process cache (TTL 5 s, invalidated
+// by UpdateSettings) and return a private copy. Reads inside a transaction
+// always hit the database so they observe that transaction's own writes.
+// With several replicas, a change made on another instance becomes visible
+// after at most the TTL.
 func GetSettings(ctx context.Context, db DBTX) (*model.Settings, error) {
+	if _, ok := db.(*pgxpool.Pool); !ok {
+		return loadSettings(ctx, db)
+	}
+
+	settingsCache.mu.Lock()
+	if settingsCache.valid && time.Now().Before(settingsCache.expires) {
+		cp := settingsCache.value
+		settingsCache.mu.Unlock()
+		return &cp, nil
+	}
+	gen := settingsCache.gen
+	settingsCache.mu.Unlock()
+
+	s, err := loadSettings(ctx, db)
+	if err != nil {
+		return nil, err
+	}
+
+	settingsCache.mu.Lock()
+	if settingsCache.gen == gen {
+		settingsCache.value = *s
+		settingsCache.expires = time.Now().Add(settingsCacheTTL)
+		settingsCache.valid = true
+	}
+	settingsCache.mu.Unlock()
+
+	cp := *s
+	return &cp, nil
+}
+
+func loadSettings(ctx context.Context, db DBTX) (*model.Settings, error) {
 	var s model.Settings
 	err := db.QueryRow(ctx, `
 		SELECT id, warning_limit, hard_spending_limit, hard_limit_enabled,
@@ -61,6 +123,7 @@ func UpdateSettings(ctx context.Context, db DBTX, s *model.Settings) error {
 		s.SMTPFromName, s.EmailSubject, s.EmailTemplate,
 		s.AnonymizeAfterMonths,
 	)
+	InvalidateSettingsCache()
 	if err != nil {
 		return fmt.Errorf("update settings: %w", err)
 	}
