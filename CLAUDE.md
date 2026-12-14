@@ -73,6 +73,7 @@ All monetary values are stored as cents (bigint) and rendered as `1,50 €` (U+0
 | DECKEL_TRUSTED_PROXY_SECRET | (required outside dev) | Requests must carry a matching X-Proxy-Auth header, otherwise 401 (defense against direct backend access forging identity headers). The app refuses to start without it unless `DECKEL_DEV_MODE=true` or `DECKEL_ALLOW_NO_PROXY_SECRET=true` |
 | DECKEL_ALLOW_NO_PROXY_SECRET | false | Explicit opt-out of the proxy secret for setups that isolate the app by other means (private network) |
 | DECKEL_CSRF_SECRET | (empty) | If set, used as the CSRF signing secret so tokens survive restarts and are shared across replicas; if empty, a random per-process secret is generated (invalidates open tabs on restart) |
+| DECKEL_INSECURE_COOKIES | false | Sends the CSRF cookie without the Secure flag. Only for previews served over plain HTTP (browsers drop Secure cookies on http:// origins other than localhost); never in production |
 
 ## Pitfalls
 

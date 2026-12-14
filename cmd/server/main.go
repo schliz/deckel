@@ -103,6 +103,9 @@ func run() error {
 	// restarts and are shared across replicas. Fall back to a random
 	// per-process secret (invalidates open tabs on every restart).
 	var csrfSecret []byte
+	if cfg.InsecureCookies {
+		slog.Warn("DECKEL_INSECURE_COOKIES=true: the CSRF cookie is sent without the Secure flag. Only for previews over plain HTTP.")
+	}
 	if cfg.CSRFSecret != "" {
 		csrfSecret = []byte(cfg.CSRFSecret)
 	} else {
@@ -114,17 +117,18 @@ func run() error {
 	}
 
 	mux := router.New(router.Deps{
-		Base:       h,
-		Admin:      adminH,
-		Kiosk:      kioskH,
-		Member:     memberH,
-		Shared:     sharedH,
-		Store:      s,
-		DBPool:     dbpool,
-		Config:     cfg,
-		CSRFSecret: csrfSecret,
-		StaticFS:   staticFS,
-		CSS:        css,
+		Base:            h,
+		Admin:           adminH,
+		Kiosk:           kioskH,
+		Member:          memberH,
+		Shared:          sharedH,
+		Store:           s,
+		DBPool:          dbpool,
+		Config:          cfg,
+		CSRFSecret:      csrfSecret,
+		InsecureCookies: cfg.InsecureCookies,
+		StaticFS:        staticFS,
+		CSS:             css,
 	})
 
 	srv := &http.Server{

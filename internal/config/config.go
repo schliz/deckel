@@ -25,6 +25,10 @@ type Config struct {
 	// AllowNoProxySecret explicitly opts out of the proxy secret requirement.
 	AllowNoProxySecret bool
 	CSRFSecret         string
+	// InsecureCookies drops the Secure flag from the app's own cookies (the
+	// CSRF cookie) for previews served over plain HTTP. Browsers discard
+	// Secure cookies on http:// origins other than localhost.
+	InsecureCookies bool
 }
 
 // Load reads configuration from environment variables and returns a Config.
@@ -44,6 +48,7 @@ func Load(getenv func(string) string) (*Config, error) {
 		TrustedProxySecret: getenv("DECKEL_TRUSTED_PROXY_SECRET"),
 		AllowNoProxySecret: isTrue(getenv("DECKEL_ALLOW_NO_PROXY_SECRET")),
 		CSRFSecret:         getenv("DECKEL_CSRF_SECRET"),
+		InsecureCookies:    isTrue(getenv("DECKEL_INSECURE_COOKIES")),
 	}
 	if err := cfg.Validate(); err != nil {
 		return nil, err

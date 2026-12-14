@@ -28,6 +28,8 @@ type Deps struct {
 	DBPool     *pgxpool.Pool
 	Config     *config.Config
 	CSRFSecret []byte
+	// InsecureCookies drops the Secure flag from the CSRF cookie (plain-HTTP previews).
+	InsecureCookies bool
 	// StaticFS is rooted at the static directory (css/, js/, ...).
 	StaticFS fs.FS
 	// CSS serves the content-hashed stylesheet from memory (may be nil in tests).
@@ -53,7 +55,7 @@ func New(d Deps) http.Handler {
 			CSSPath:     cssPath,
 		}),
 	)
-	withCSRF := middleware.Chain(base, middleware.CSRF(d.CSRFSecret))
+	withCSRF := middleware.Chain(base, middleware.CSRF(d.CSRFSecret, d.InsecureCookies))
 
 	mux := http.NewServeMux()
 

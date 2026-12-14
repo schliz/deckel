@@ -11,7 +11,7 @@ var ok = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write
 
 func TestCSRF(t *testing.T) {
 	secret := []byte("test-secret")
-	mw := CSRF(secret)(ok)
+	mw := CSRF(secret, false)(ok)
 
 	// Obtain a valid cookie + token via a GET.
 	rec := httptest.NewRecorder()
@@ -62,7 +62,7 @@ func TestCSRF(t *testing.T) {
 
 func TestCSRFTokenInContext(t *testing.T) {
 	var got string
-	h := CSRF([]byte("s"))(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	h := CSRF([]byte("s"), false)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = CSRFTokenFromContext(r.Context())
 	}))
 	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest("GET", "/", nil))
@@ -193,5 +193,22 @@ func TestStatusWriterUnwrap(t *testing.T) {
 	sw := &statusWriter{ResponseWriter: rec}
 	if err := http.NewResponseController(sw).Flush(); err != nil {
 		t.Errorf("flush through Unwrap: %v", err)
+	}
+}
+
+func TestCSRFCookieSecureFlag(t *testing.T) {
+	for _, tc := range []struct {
+		insecure, wantSecure bool
+	}{{false, true}, {true, false}} {
+		rec := httptest.NewRecorder()
+		CSRF([]byte("s"), tc.insecure)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).
+			ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+		cookies := rec.Result().Cookies()
+		if len(cookies) != 1 || cookies[0].Name != "_csrf" {
+			t.Fatalf("insecure=%v: want one _csrf cookie, got %v", tc.insecure, cookies)
+		}
+		if cookies[0].Secure != tc.wantSecure {
+			t.Errorf("insecure=%v: Secure=%v, want %v", tc.insecure, cookies[0].Secure, tc.wantSecure)
+		}
 	}
 }
