@@ -104,4 +104,11 @@ type Settings struct {
 
 	// KioskHideBalances hides balances on the kiosk (privacy mode).
 	KioskHideBalances bool
+
+	// ShowLeaderboard shows members the total balance and their rank in the
+	// header stats. Admins always see them.
+	ShowLeaderboard bool
+	// AnonymizeDescriptions makes anonymization runs also replace the free-text
+	// description of the anonymized rows with a neutral text.
+	AnonymizeDescriptions bool
 }

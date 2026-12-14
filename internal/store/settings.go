@@ -81,7 +81,7 @@ func loadSettings(ctx context.Context, db DBTX) (*model.Settings, error) {
 		       anonymize_after_months,
 		       auto_anonymize_enabled, reminder_schedule, reminder_weekday,
 		       reminder_monthday, reminder_limit_type, statement_email_enabled,
-		       kiosk_hide_balances
+		       kiosk_hide_balances, show_leaderboard, anonymize_descriptions
 		FROM settings WHERE id = 1`).Scan(
 		&s.ID, &s.WarningLimit, &s.HardSpendingLimit, &s.HardLimitEnabled,
 		&s.CustomTxMin, &s.CustomTxMax, &s.MaxItemQuantity,
@@ -91,7 +91,7 @@ func loadSettings(ctx context.Context, db DBTX) (*model.Settings, error) {
 		&s.AnonymizeAfterMonths,
 		&s.AutoAnonymizeEnabled, &s.ReminderSchedule, &s.ReminderWeekday,
 		&s.ReminderMonthday, &s.ReminderLimitType, &s.StatementEmailEnabled,
-		&s.KioskHideBalances,
+		&s.KioskHideBalances, &s.ShowLeaderboard, &s.AnonymizeDescriptions,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("get settings: %w", err)
@@ -127,6 +127,8 @@ func UpdateSettings(ctx context.Context, db DBTX, s *model.Settings) error {
 			reminder_limit_type = $22,
 			statement_email_enabled = $23,
 			kiosk_hide_balances = $24,
+			show_leaderboard = $25,
+			anonymize_descriptions = $26,
 			updated_at = NOW()
 		WHERE id = 1`,
 		s.WarningLimit, s.HardSpendingLimit, s.HardLimitEnabled,
@@ -137,7 +139,7 @@ func UpdateSettings(ctx context.Context, db DBTX, s *model.Settings) error {
 		s.AnonymizeAfterMonths,
 		s.AutoAnonymizeEnabled, s.ReminderSchedule, s.ReminderWeekday,
 		s.ReminderMonthday, s.ReminderLimitType, s.StatementEmailEnabled,
-		s.KioskHideBalances,
+		s.KioskHideBalances, s.ShowLeaderboard, s.AnonymizeDescriptions,
 	)
 	InvalidateSettingsCache()
 	if err != nil {

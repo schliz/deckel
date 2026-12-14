@@ -20,27 +20,36 @@ func HeaderStatsData(ctx context.Context, db store.DBTX, user *auth.RequestUser)
 	if err != nil {
 		return nil, fmt.Errorf("header stats: user balance: %w", err)
 	}
-	totalBalance, err := store.GetAllBalancesSum(ctx, db)
-	if err != nil {
-		return nil, fmt.Errorf("header stats: total balance: %w", err)
+	data := map[string]any{
+		"UserBalance": balance,
+		"Settings":    settings,
+		"User":        user,
 	}
-	negativeSum, err := store.GetNegativeBalancesSum(ctx, db)
-	if err != nil {
-		return nil, fmt.Errorf("header stats: negative balances: %w", err)
+	// Leaderboard data (total balance, rank) is only computed and sent when
+	// the viewer may see it: admins always, members if enabled in settings.
+	showLeaderboard := user.IsAdmin || settings.ShowLeaderboard
+	data["ShowLeaderboard"] = showLeaderboard
+	if showLeaderboard {
+		totalBalance, err := store.GetAllBalancesSum(ctx, db)
+		if err != nil {
+			return nil, fmt.Errorf("header stats: total balance: %w", err)
+		}
+		rank, total, err := store.GetUserRank(ctx, db, user.ID)
+		if err != nil {
+			return nil, fmt.Errorf("header stats: rank: %w", err)
+		}
+		data["TotalBalance"] = totalBalance
+		data["UserRank"] = rank
+		data["TotalUsers"] = total
 	}
-	rank, total, err := store.GetUserRank(ctx, db, user.ID)
-	if err != nil {
-		return nil, fmt.Errorf("header stats: rank: %w", err)
+	if user.IsAdmin {
+		negativeSum, err := store.GetNegativeBalancesSum(ctx, db)
+		if err != nil {
+			return nil, fmt.Errorf("header stats: negative balances: %w", err)
+		}
+		data["NegativeBalancesSum"] = negativeSum
 	}
-	return map[string]any{
-		"UserBalance":         balance,
-		"TotalBalance":        totalBalance,
-		"NegativeBalancesSum": negativeSum,
-		"UserRank":            rank,
-		"TotalUsers":          total,
-		"Settings":            settings,
-		"User":                user,
-	}, nil
+	return data, nil
 }
 
 // ActorFrom builds a ledger actor from the authenticated user.

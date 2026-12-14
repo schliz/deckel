@@ -99,7 +99,7 @@ func TestBalanceStableAcrossAnonymization(t *testing.T) {
 		t.Fatalf("balance before = %d, want 500", before)
 	}
 
-	res, err := anonymize.Run(ctx, store.New(pool), 36, "test")
+	res, err := anonymize.Run(ctx, store.New(pool), 36, "test", false)
 	if err != nil {
 		t.Fatal(err)
 	}

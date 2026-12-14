@@ -112,6 +112,8 @@ func changedSettings(old, updated *model.Settings) []string {
 	add("reminder_limit_type", old.ReminderLimitType != updated.ReminderLimitType)
 	add("statement_email_enabled", old.StatementEmailEnabled != updated.StatementEmailEnabled)
 	add("kiosk_hide_balances", old.KioskHideBalances != updated.KioskHideBalances)
+	add("show_leaderboard", old.ShowLeaderboard != updated.ShowLeaderboard)
+	add("anonymize_descriptions", old.AnonymizeDescriptions != updated.AnonymizeDescriptions)
 	add("smtp_host", old.SMTPHost != updated.SMTPHost)
 	add("smtp_port", old.SMTPPort != updated.SMTPPort)
 	add("smtp_user", old.SMTPUser != updated.SMTPUser)
@@ -132,6 +134,8 @@ type automationSettings struct {
 	ReminderLimitType string
 	StatementEmail    bool
 	KioskHideBalances bool
+	ShowLeaderboard   bool
+	AnonymizeDescs    bool
 }
 
 // parseAutomation reads and validates the automation fields. anonymizeMonths
@@ -144,6 +148,8 @@ func parseAutomation(get func(string) string, anonymizeMonths int, smtpHost stri
 		ReminderLimitType: get("reminder_limit_type"),
 		StatementEmail:    get("statement_email_enabled") == "true",
 		KioskHideBalances: get("kiosk_hide_balances") == "true",
+		ShowLeaderboard:   get("show_leaderboard") == "true",
+		AnonymizeDescs:    get("anonymize_descriptions") == "true",
 	}
 	if a.ReminderSchedule == "" {
 		a.ReminderSchedule = "off"
@@ -296,6 +302,8 @@ func (h *Handler) SaveSettings(w http.ResponseWriter, r *http.Request) error {
 		ReminderLimitType:     automation.ReminderLimitType,
 		StatementEmailEnabled: automation.StatementEmail,
 		KioskHideBalances:     automation.KioskHideBalances,
+		ShowLeaderboard:       automation.ShowLeaderboard,
+		AnonymizeDescriptions: automation.AnonymizeDescs,
 	}
 
 	ctx := r.Context()

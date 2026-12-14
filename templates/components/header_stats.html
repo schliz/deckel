@@ -11,19 +11,23 @@
                 <span class="badge badge-sm {{if and .Settings (lt .UserBalance .Settings.WarningLimit)}}badge-error{{else}}badge-warning{{end}}">{{if and .Settings (lt .UserBalance .Settings.WarningLimit)}}Warnlimit unterschritten{{else}}im Minus{{end}}</span>
                 {{end}}
             </div>
+            {{if .ShowLeaderboard}}
             <div class="flex items-center gap-1">
                 <span class="text-base-content/60">Saldo Gesamtliste:</span>
                 <span class="font-bold">{{formatCents .TotalBalance}}</span>
             </div>
+            {{end}}
             {{if and .User .User.IsAdmin}}
             <div class="flex items-center gap-1">
                 <span class="text-base-content/60">Offene Schulden:</span>
                 <span class="font-bold text-error">{{formatCents .NegativeBalancesSum}}</span>
             </div>
             {{end}}
+            {{if .ShowLeaderboard}}
             <div class="flex items-center gap-1">
                 <span class="text-base-content/60">Platz {{.UserRank}} von {{.TotalUsers}}</span>
             </div>
+            {{end}}
         </div>
     </div>
 </div>

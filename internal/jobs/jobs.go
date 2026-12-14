@@ -158,14 +158,15 @@ func systemAudit(ctx context.Context, db store.DBTX, action string, details map[
 }
 
 func runAnonymize(ctx context.Context, st *store.Store, s *model.Settings, _ time.Time) error {
-	_, err := anonymize.RunWithHook(ctx, st, s.AnonymizeAfterMonths, SystemActor,
+	_, err := anonymize.RunWithHook(ctx, st, s.AnonymizeAfterMonths, SystemActor, s.AnonymizeDescriptions,
 		func(ctx context.Context, tx pgx.Tx, res *anonymize.Result) error {
 			return systemAudit(ctx, tx, "anonymization.run", map[string]any{
-				"transactions": res.TransactionCount,
-				"users":        res.UserCount,
-				"cutoff":       res.Cutoff.Format("2006-01-02"),
-				"months":       s.AnonymizeAfterMonths,
-				"trigger":      "auto",
+				"transactions":       res.TransactionCount,
+				"users":              res.UserCount,
+				"cutoff":             res.Cutoff.Format("2006-01-02"),
+				"months":             s.AnonymizeAfterMonths,
+				"scrub_descriptions": res.ScrubbedDescriptions,
+				"trigger":            "auto",
 			})
 		})
 	if errors.Is(err, anonymize.ErrDisabled) {

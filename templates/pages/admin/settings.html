@@ -137,16 +137,32 @@
             </div>
         </div>
 
-        <!-- Kiosk privacy -->
+        <!-- Privacy -->
         <div class="card bg-base-200 shadow-sm mb-4">
             <div class="card-body p-4 space-y-4">
-                <h2 class="card-title text-lg">Kiosk</h2>
+                <h2 class="card-title text-lg">Datenschutz</h2>
                 <fieldset class="fieldset">
                     <label class="label cursor-pointer justify-start gap-2" for="s-kiosk_hide_balances">
                         <input type="checkbox" id="s-kiosk_hide_balances" name="kiosk_hide_balances" value="true"
                             class="toggle toggle-primary toggle-sm" {{if .Settings.KioskHideBalances}}checked{{end}}>
                         <span>Guthaben am Kiosk ausblenden</span>
                     </label>
+                </fieldset>
+                <fieldset class="fieldset">
+                    <label class="label cursor-pointer justify-start gap-2" for="s-show_leaderboard">
+                        <input type="checkbox" id="s-show_leaderboard" name="show_leaderboard" value="true"
+                            class="toggle toggle-primary toggle-sm" {{if .Settings.ShowLeaderboard}}checked{{end}}>
+                        <span>Rangliste und Gesamtsaldo für Mitglieder anzeigen</span>
+                    </label>
+                    <p class="text-xs text-base-content/60">Admins sehen beides immer. Das eigene Guthaben bleibt für jedes Mitglied sichtbar.</p>
+                </fieldset>
+                <fieldset class="fieldset">
+                    <label class="label cursor-pointer justify-start gap-2" for="s-anonymize_descriptions">
+                        <input type="checkbox" id="s-anonymize_descriptions" name="anonymize_descriptions" value="true"
+                            class="toggle toggle-primary toggle-sm" {{if .Settings.AnonymizeDescriptions}}checked{{end}}>
+                        <span>Freitexte bei Anonymisierung entfernen</span>
+                    </label>
+                    <p class="text-xs text-base-content/60">Freitexte von Eigenbuchungen, Einzahlungen und Stornos können personenbezogene Daten enthalten. Aktiviert, werden sie bei der Anonymisierung durch einen neutralen Text ersetzt (Betrag, Datum und Artikel bleiben). Deaktiviert bleibt der Buchungstext für die Aufbewahrung (GoBD) erhalten.</p>
                 </fieldset>
             </div>
         </div>

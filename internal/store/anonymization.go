@@ -36,9 +36,13 @@ func CountAnonymizableTransactions(ctx context.Context, db DBTX, cutoff time.Tim
 // adds each affected user's due amounts to users.balance_carryover
 // (preserving the balance invariant), and the final UPDATE clears
 // user_id/created_by_user_id and stamps anonymized_at on those rows.
+// With scrubDescriptions the free-text description of the anonymized rows is
+// additionally replaced by a neutral text per type (purchases keep theirs:
+// the product is in item_title and not personal). Amounts, types, dates,
+// item_title and cancel links stay untouched, so balances are unaffected.
 // Returns the number of anonymized transactions and the number of distinct
 // users affected.
-func AnonymizeTransactions(ctx context.Context, db DBTX, cutoff time.Time) (txCount, userCount int, err error) {
+func AnonymizeTransactions(ctx context.Context, db DBTX, cutoff time.Time, scrubDescriptions bool) (txCount, userCount int, err error) {
 	rows, err := db.Query(ctx, `
 		WITH due AS (
 			SELECT t.id, t.user_id, t.amount
@@ -52,10 +56,16 @@ func AnonymizeTransactions(ctx context.Context, db DBTX, cutoff time.Time) (txCo
 			RETURNING u.id
 		)
 		UPDATE transactions t
-		SET user_id = NULL, created_by_user_id = NULL, anonymized_at = NOW()
+		SET user_id = NULL, created_by_user_id = NULL, anonymized_at = NOW(),
+		    description = CASE WHEN $2 THEN CASE t.type
+		        WHEN 'custom' THEN 'Eigenbuchung (anonymisiert)'
+		        WHEN 'deposit' THEN 'Einzahlung (anonymisiert)'
+		        WHEN 'cancellation' THEN 'Storno (anonymisiert)'
+		        ELSE t.description END
+		      ELSE t.description END
 		FROM due
 		WHERE t.id = due.id
-		RETURNING due.user_id`, cutoff)
+		RETURNING due.user_id`, cutoff, scrubDescriptions)
 	if err != nil {
 		return 0, 0, fmt.Errorf("anonymize transactions: %w", err)
 	}

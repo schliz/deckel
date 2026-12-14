@@ -22,6 +22,23 @@ func getter(m map[string]string) func(string) string {
 	return func(k string) string { return m[k] }
 }
 
+func TestParseAutomationPrivacySwitches(t *testing.T) {
+	a, err := parseAutomation(getter(map[string]string{}), 0, "")
+	if err != nil || a.ShowLeaderboard || a.AnonymizeDescs {
+		t.Fatalf("absent checkboxes must be false: %+v %v", a, err)
+	}
+	a, err = parseAutomation(getter(map[string]string{"show_leaderboard": "true", "anonymize_descriptions": "true"}), 0, "")
+	if err != nil || !a.ShowLeaderboard || !a.AnonymizeDescs {
+		t.Fatalf("checked boxes must be true: %+v %v", a, err)
+	}
+	old := &model.Settings{ShowLeaderboard: true}
+	upd := &model.Settings{AnonymizeDescriptions: true}
+	got := strings.Join(changedSettings(old, upd), ",")
+	if !strings.Contains(got, "show_leaderboard") || !strings.Contains(got, "anonymize_descriptions") {
+		t.Errorf("changedSettings = %q", got)
+	}
+}
+
 func TestParseAutomation(t *testing.T) {
 	cases := []struct {
 		name    string

@@ -52,7 +52,7 @@ func TestCancelTransaction(t *testing.T) {
 	t.Run("anonymized leaves original untouched", func(t *testing.T) {
 		old := time.Now().AddDate(0, -45, 0)
 		id := testdb.CreateTransaction(t, pool, uid, -100, "purchase", old)
-		if _, err := anonymize.Run(ctx, store.New(pool), 36, "test"); err != nil {
+		if _, err := anonymize.Run(ctx, store.New(pool), 36, "test", false); err != nil {
 			t.Fatal(err)
 		}
 		// Run on the pool and inside a transaction.

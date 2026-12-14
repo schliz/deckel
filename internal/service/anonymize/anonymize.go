@@ -31,9 +31,11 @@ const anonymizeLockKey int64 = 0x616e6f6e
 
 // Result summarizes a completed (or no-op) anonymization run.
 type Result struct {
-	Cutoff           time.Time
-	TransactionCount int
-	UserCount        int
+	Cutoff time.Time
+	// ScrubbedDescriptions reports whether free texts were replaced too.
+	ScrubbedDescriptions bool
+	TransactionCount     int
+	UserCount            int
 	// Ran is false when nothing was due for anonymization; in that case no
 	// anonymization_runs log entry was written.
 	Ran bool
@@ -59,8 +61,10 @@ func Preview(ctx context.Context, db store.DBTX, months int) (cutoff time.Time, 
 // crediting each affected user's balance_carryover and logging the run for
 // the GoBD audit trail. months <= 0 returns ErrDisabled. If nothing is due,
 // no log entry is written and the returned Result has Ran = false.
-func Run(ctx context.Context, st *store.Store, months int, executedBy string) (*Result, error) {
-	return RunWithHook(ctx, st, months, executedBy, nil)
+// scrubDescriptions additionally replaces the free-text descriptions of the
+// anonymized rows with neutral texts (see store.AnonymizeTransactions).
+func Run(ctx context.Context, st *store.Store, months int, executedBy string, scrubDescriptions bool) (*Result, error) {
+	return RunWithHook(ctx, st, months, executedBy, scrubDescriptions, nil)
 }
 
 // Hook runs inside the anonymization transaction after a run that anonymized
@@ -68,20 +72,20 @@ func Run(ctx context.Context, st *store.Store, months int, executedBy string) (*
 type Hook func(ctx context.Context, tx pgx.Tx, result *Result) error
 
 // RunWithHook is Run with an optional hook executed in the same transaction.
-func RunWithHook(ctx context.Context, st *store.Store, months int, executedBy string, hook Hook) (*Result, error) {
+func RunWithHook(ctx context.Context, st *store.Store, months int, executedBy string, scrubDescriptions bool, hook Hook) (*Result, error) {
 	if months <= 0 {
 		return nil, ErrDisabled
 	}
 
 	cutoff := time.Now().AddDate(0, -months, 0)
-	result := &Result{Cutoff: cutoff}
+	result := &Result{Cutoff: cutoff, ScrubbedDescriptions: scrubDescriptions}
 
 	err := st.WithTx(ctx, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock($1)`, anonymizeLockKey); err != nil {
 			return err
 		}
 
-		txCount, userCount, err := store.AnonymizeTransactions(ctx, tx, cutoff)
+		txCount, userCount, err := store.AnonymizeTransactions(ctx, tx, cutoff, scrubDescriptions)
 		if err != nil {
 			return err
 		}
