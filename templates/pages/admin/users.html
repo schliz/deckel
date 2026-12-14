@@ -2,6 +2,26 @@
 <div class="space-y-6">
     <h1 class="text-2xl font-bold">Benutzerverwaltung</h1>
 
+    <form id="user-filter-form" class="flex flex-wrap gap-4 items-end"
+          action="/admin/users" method="get" role="search"
+          hx-get="/admin/users" hx-target="#user-list" hx-push-url="true"
+          hx-trigger="input changed delay:300ms from:#uf-q, change from:#uf-filter, submit">
+        <fieldset class="fieldset">
+            <label class="label" for="uf-q">Suche (Name oder E-Mail)</label>
+            <input type="search" id="uf-q" name="q" value="{{.Search}}" maxlength="100"
+                   autocomplete="off" placeholder="Suchen …" class="input input-sm w-64">
+        </fieldset>
+        <fieldset class="fieldset">
+            <label class="label" for="uf-filter">Filter</label>
+            <select id="uf-filter" name="filter" class="select select-sm">
+                {{range .Filters}}
+                <option value="{{.Value}}" {{if eq .Value $.Filter}}selected{{end}}>{{.Label}}</option>
+                {{end}}
+            </select>
+        </fieldset>
+        <noscript><button type="submit" class="btn btn-sm">Anwenden</button></noscript>
+    </form>
+
     <div id="user-list">
         {{template "user-list" .}}
     </div>

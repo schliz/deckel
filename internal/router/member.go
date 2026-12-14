@@ -27,9 +27,19 @@ func RegisterMember(mux *http.ServeMux, h *member.Handler, withCSRF func(http.Ha
 	// Place order (POST /menu/order).
 	mux.Handle("POST /menu/order", withCSRF(h.Wrap(h.PlaceOrder)))
 
+	// Favourites (star toggle, favourites row refresh).
+	mux.Handle("POST /menu/items/{id}/favorite", withCSRF(h.Wrap(h.ToggleFavorite)))
+	mux.Handle("GET /menu/favorites", withCSRF(h.Wrap(h.FavoritesRow)))
+
+	// Notice of bookings made by others on the user's tab.
+	mux.Handle("POST /notifications/seen", withCSRF(h.Wrap(h.MarkNotificationsSeen)))
+
 	// Profile + transactions (auth + CSRF).
 	mux.Handle("GET /profile", withCSRF(h.Wrap(h.ProfilePage)))
 	mux.Handle("POST /profile/export", withCSRF(h.Wrap(h.ExportData)))
+	mux.Handle("GET /profile/statement", withCSRF(h.Wrap(h.StatementFragment)))
+	mux.Handle("GET /profile/statement.csv", withCSRF(h.Wrap(h.StatementCSV)))
+	mux.Handle("POST /profile/kiosk-pin", withCSRF(h.Wrap(h.SetKioskPin)))
 	mux.Handle("GET /transactions", withCSRF(h.Wrap(h.TransactionHistory)))
 	mux.Handle("GET /transactions/custom", withCSRF(h.Wrap(h.CustomTransactionModal)))
 	mux.Handle("POST /transactions/custom", withCSRF(h.Wrap(h.CreateCustomTransaction)))

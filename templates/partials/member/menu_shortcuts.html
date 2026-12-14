@@ -1,0 +1,26 @@
+{{/* Favoriten and Zuletzt bestellt rows above the categories. */}}
+{{define "menu-favorites"}}
+{{if .Favorites}}
+<section class="mb-6" data-menu-section aria-labelledby="favorites-heading">
+    <ul class="list tap-list bg-base-200 rounded-box">
+        <li id="favorites-heading" class="list-heading">Favoriten</li>
+        {{range .Favorites}}
+        {{template "menu-item-row" (map "Item" . "Blocked" $.IsBlocked "Barteamer" $.User.IsBarteamer "Fav" true)}}
+        {{end}}
+    </ul>
+</section>
+{{end}}
+{{end}}
+
+{{define "menu-recent"}}
+{{if .Recent}}
+<section class="mb-6" data-menu-section aria-labelledby="recent-heading">
+    <ul class="list tap-list bg-base-200 rounded-box">
+        <li id="recent-heading" class="list-heading">Zuletzt bestellt</li>
+        {{range .Recent}}
+        {{template "menu-item-row" (map "Item" . "Blocked" $.IsBlocked "Barteamer" $.User.IsBarteamer "Fav" (index $.FavIDs .ID))}}
+        {{end}}
+    </ul>
+</section>
+{{end}}
+{{end}}

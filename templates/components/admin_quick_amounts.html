@@ -1,0 +1,10 @@
+{{/* Quick-amount buttons. Params: Target (CSS selector of the amount input),
+     Name (optional, for the accessible label). Behaviour: static/js/app.js. */}}
+{{define "quick-amounts"}}
+<span class="join" role="group" aria-label="Schnellbeträge{{if .Name}} für {{.Name}}{{end}}">
+    <button type="button" class="join-item btn btn-outline btn-xs" data-quick-amount="5" data-quick-target="{{.Target}}" aria-label="5 Euro eintragen">5&nbsp;€</button>
+    <button type="button" class="join-item btn btn-outline btn-xs" data-quick-amount="10" data-quick-target="{{.Target}}" aria-label="10 Euro eintragen">10&nbsp;€</button>
+    <button type="button" class="join-item btn btn-outline btn-xs" data-quick-amount="20" data-quick-target="{{.Target}}" aria-label="20 Euro eintragen">20&nbsp;€</button>
+    <button type="button" class="join-item btn btn-outline btn-xs" data-quick-amount="50" data-quick-target="{{.Target}}" aria-label="50 Euro eintragen">50&nbsp;€</button>
+</span>
+{{end}}

@@ -4,25 +4,26 @@
 {{$csrf := index . "CSRFToken"}}
 {{$currentUserID := index . "CurrentUserID"}}
 <tr class="{{if $tx.CancelledAt}}opacity-50{{end}}">
-    <td class="{{if $tx.CancelledAt}}line-through{{end}}">{{formatTime $tx.CreatedAt}}</td>
+    <td class="hidden sm:table-cell whitespace-nowrap {{if $tx.CancelledAt}}line-through{{end}}">{{formatTime $tx.CreatedAt}}</td>
     <td class="{{if $tx.CancelledAt}}line-through{{end}}">
-        <span class="inline-flex items-center gap-1">
+        <span class="inline-flex flex-wrap items-center gap-1">{{if and $tx.Quantity (gt (derefInt $tx.Quantity) 1)}}<span class="sm:hidden tabular-nums">{{derefInt $tx.Quantity}}×</span>{{end}}
         {{if eq $tx.Type "cancellation"}}{{if $tx.Description}}{{trimPrefix $tx.Description "Storno: "}}{{else}}—{{end}} <span class="badge badge-info badge-sm">Storno</span>
         {{else}}{{if $tx.ItemTitle}}{{$tx.ItemTitle}}{{else if $tx.Description}}{{$tx.Description}}{{else}}—{{end}}
         {{if $tx.CancelledAt}}<span class="badge badge-error badge-sm">Storniert</span>{{end}}{{end}}
         </span>
+        <span class="block sm:hidden text-xs text-base-content/60 tabular-nums">{{formatTime $tx.CreatedAt}}</span>
     </td>
-    <td class="text-right {{if $tx.CancelledAt}}line-through{{end}}">
+    <td class="hidden sm:table-cell text-right {{if $tx.CancelledAt}}line-through{{end}}">
         {{if $tx.Quantity}}{{$tx.Quantity}}{{else}}—{{end}}
     </td>
-    <td class="text-right font-mono {{if $tx.CancelledAt}}line-through{{end}} {{if lt $tx.Amount 0}}text-error{{else}}text-success{{end}}">
+    <td class="text-right tabular-nums whitespace-nowrap {{if $tx.CancelledAt}}line-through{{end}} {{if lt $tx.Amount 0}}text-error{{else}}text-success{{end}}">
         {{formatCents $tx.Amount}}
     </td>
     <td class="text-right">
         {{if and (not $tx.CancelledAt) (ne $tx.Type "cancellation") (withinMinutes $tx.CreatedAt $cancelMin) $tx.CreatedByUserID}}
             {{if eq (derefInt64 $tx.CreatedByUserID) $currentUserID}}
-            <button class="btn btn-error btn-xs"
-                hx-get="/transactions/{{$tx.ID}}/cancel"
+            <button class="btn btn-error btn-outline btn-sm"
+                hx-get="/transactions/{{$tx.ID}}/cancel?page={{index . "Page"}}"
                 hx-target="#modal">
                 Stornieren
             </button>

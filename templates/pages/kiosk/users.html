@@ -7,10 +7,11 @@
 </div>
 
 <div class="mb-4">
+    <label for="user-search" class="sr-only">Name suchen</label>
     <input type="search" id="user-search" placeholder="Name suchen..."
            inputmode="search" autocomplete="off"
            class="input input-bordered w-full text-lg"
-           oninput="filterUsers(this.value)">
+           data-filter-input="#user-list .user-card">
 </div>
 
 <div id="user-list" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
@@ -20,7 +21,12 @@
        data-name="{{.FullName}}"
        style="min-height: 4rem; touch-action: manipulation;">
         <div class="card-body p-4 flex flex-col items-center justify-center text-center">
-            <span class="font-semibold text-lg">{{.FullName}}</span>
+            <span class="font-semibold text-lg">{{.FullName}}{{if and $.PinUsers (index $.PinUsers .ID)}} <span class="pin-lock" role="img" aria-label="PIN-geschützt" title="PIN-geschützt">🔒</span>{{end}}</span>
+            {{if $.Settings.KioskHideBalances}}
+                {{if and $.Settings.HardLimitEnabled (not .SpendingLimitDisabled) (le .Balance (negInt64 $.Settings.HardSpendingLimit))}}
+                    <span class="badge badge-warning badge-sm mt-1">gesperrt</span>
+                {{end}}
+            {{else}}
             <span class="text-sm {{if lt .Balance 0}}text-error{{else}}text-success{{end}}">
                 {{formatCents .Balance}}
             </span>
@@ -29,19 +35,10 @@
                     <span class="badge badge-warning badge-sm mt-1">Limit erreicht</span>
                 {{end}}
             {{end}}
+            {{end}}
         </div>
     </a>
     {{end}}
 </div>
 
-<script>
-function filterUsers(query) {
-    var cards = document.querySelectorAll('.user-card');
-    var q = query.toLowerCase();
-    cards.forEach(function(card) {
-        var name = card.getAttribute('data-name').toLowerCase();
-        card.style.display = name.indexOf(q) !== -1 ? '' : 'none';
-    });
-}
-</script>
 {{end}}

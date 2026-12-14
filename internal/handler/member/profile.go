@@ -2,13 +2,19 @@ package member
 
 import (
 	"archive/zip"
+	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/schliz/deckel/internal/auth"
 	"github.com/schliz/deckel/internal/handler"
 	"github.com/schliz/deckel/internal/middleware"
+	"github.com/schliz/deckel/internal/model"
+	"github.com/schliz/deckel/internal/money"
 	"github.com/schliz/deckel/internal/store"
 )
 
@@ -18,6 +24,8 @@ type ProfilePageData struct {
 	CSRFToken         string
 	ActivePage        string
 	LowBalanceWarning bool
+	Statement         *StatementData
+	KioskPin          KioskPinData
 }
 
 // ProfilePage renders the user profile page.
@@ -30,11 +38,22 @@ func (h *Handler) ProfilePage(w http.ResponseWriter, r *http.Request) error {
 		return fmt.Errorf("profile: get settings: %w", err)
 	}
 
+	hasPin, err := store.HasKioskPin(ctx, h.Store.DB(), user.ID)
+	if err != nil {
+		return fmt.Errorf("profile: kiosk pin: %w", err)
+	}
+	statement, _, _, err := h.buildStatement(r, time.Now().Format("2006-01"))
+	if err != nil {
+		return fmt.Errorf("profile: statement: %w", err)
+	}
+
 	data := ProfilePageData{
 		User:              user,
 		CSRFToken:         middleware.CSRFTokenFromContext(ctx),
 		ActivePage:        "profile",
 		LowBalanceWarning: handler.IsLowBalance(user, settings),
+		Statement:         statement,
+		KioskPin:          KioskPinData{HasPin: hasPin, CSRFToken: middleware.CSRFTokenFromContext(ctx)},
 	}
 
 	h.Renderer.Page(w, r, "member/profile", data)
@@ -54,47 +73,19 @@ func (h *Handler) ExportData(w http.ResponseWriter, r *http.Request) error {
 
 	// Build profile JSON.
 	profile := map[string]any{
-		"email":       user.Email,
-		"full_name":   user.FullName,
-		"given_name":  user.GivenName,
-		"family_name": user.FamilyName,
+		"email":        user.Email,
+		"full_name":    user.FullName,
+		"given_name":   user.GivenName,
+		"family_name":  user.FamilyName,
 		"is_barteamer": user.IsBarteamer,
-		"is_admin":    user.IsAdmin,
-		"is_active":   user.IsActive,
-		"balance":     user.Balance,
-		"created_at":  user.CreatedAt,
+		"is_admin":     user.IsAdmin,
+		"is_active":    user.IsActive,
+		"balance":      user.Balance,
+		"created_at":   user.CreatedAt,
 	}
 	profileJSON, err := json.MarshalIndent(profile, "", "  ")
 	if err != nil {
 		return fmt.Errorf("export data: marshal profile: %w", err)
-	}
-
-	// Build transactions CSV with semicolon separator (German locale).
-	csv := "Datum;Beschreibung;Menge;Betrag;Typ;Status\n"
-	for _, t := range txns {
-		datum := t.CreatedAt.Format("02.01.2006 15:04")
-
-		beschreibung := ""
-		if t.Description != nil {
-			beschreibung = *t.Description
-		} else if t.ItemTitle != nil {
-			beschreibung = *t.ItemTitle
-		}
-
-		menge := ""
-		if t.Quantity != nil {
-			menge = fmt.Sprintf("%d", *t.Quantity)
-		}
-
-		betrag := handler.FormatEuroCentsExport(t.Amount)
-
-		status := "Aktiv"
-		if t.CancelledAt != nil {
-			status = "Storniert"
-		}
-
-		csv += fmt.Sprintf("%s;%s;%s;%s;%s;%s\n",
-			datum, escapeSemicolon(beschreibung), menge, betrag, t.Type, status)
 	}
 
 	// Write ZIP response.
@@ -112,12 +103,12 @@ func (h *Handler) ExportData(w http.ResponseWriter, r *http.Request) error {
 		return fmt.Errorf("export data: write profile.json: %w", err)
 	}
 
-	// Add transactions.csv.
+	// Add transactions.csv (semicolon separator, German locale).
 	tw, err := zw.Create("transactions.csv")
 	if err != nil {
 		return fmt.Errorf("export data: create transactions.csv: %w", err)
 	}
-	if _, err := tw.Write([]byte(csv)); err != nil {
+	if err := writeTransactionsCSV(tw, txns); err != nil {
 		return fmt.Errorf("export data: write transactions.csv: %w", err)
 	}
 
@@ -128,21 +119,58 @@ func (h *Handler) ExportData(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// escapeSemicolon wraps a string in quotes if it contains semicolons.
-func escapeSemicolon(s string) string {
-	for _, c := range s {
-		if c == ';' || c == '"' || c == '\n' {
-			// Escape quotes by doubling them, wrap in quotes
-			escaped := ""
-			for _, ch := range s {
-				if ch == '"' {
-					escaped += `""`
-				} else {
-					escaped += string(ch)
-				}
-			}
-			return `"` + escaped + `"`
+// writeTransactionsCSV writes the transaction export as CSV with ';' as
+// separator. Amounts are plain German decimals ("-1,50").
+func writeTransactionsCSV(w io.Writer, txns []model.Transaction) error {
+	cw := csv.NewWriter(w)
+	cw.Comma = ';'
+
+	if err := cw.Write([]string{"Datum", "Beschreibung", "Menge", "Betrag", "Typ", "Status"}); err != nil {
+		return err
+	}
+	for _, t := range txns {
+		beschreibung := ""
+		if t.Description != nil {
+			beschreibung = *t.Description
+		} else if t.ItemTitle != nil {
+			beschreibung = *t.ItemTitle
 		}
+
+		menge := ""
+		if t.Quantity != nil {
+			menge = strconv.Itoa(*t.Quantity)
+		}
+
+		status := "Aktiv"
+		if t.CancelledAt != nil {
+			status = "Storniert"
+		}
+
+		if err := cw.Write([]string{
+			t.CreatedAt.Format("02.01.2006 15:04"),
+			csvText(beschreibung),
+			menge,
+			money.FormatPlain(t.Amount),
+			csvText(t.Type),
+			status,
+		}); err != nil {
+			return err
+		}
+	}
+	cw.Flush()
+	return cw.Error()
+}
+
+// csvText neutralizes spreadsheet formula injection: text cells starting with
+// = + - @ tab or CR get a leading apostrophe so Excel/LibreOffice treat them
+// as text.
+func csvText(s string) string {
+	if s == "" {
+		return s
+	}
+	switch s[0] {
+	case '=', '+', '-', '@', '\t', '\r':
+		return "'" + s
 	}
 	return s
 }

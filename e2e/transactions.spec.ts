@@ -47,9 +47,12 @@ test.describe('Transactions & Profile', () => {
     await page.fill('#custom-tx-amount', '2.50');
     await page.click('#custom-tx-confirm-btn');
 
-    // Modal stays open with inline error
+    // `required` blocks submission natively: dialog stays open, field is invalid
     await expect(modal).toBeVisible();
-    await expect(modal.locator('.alert-error')).toContainText('Beschreibung ist erforderlich');
+    const missing = await page
+      .locator('#custom-tx-description')
+      .evaluate((el: HTMLInputElement) => el.validity.valueMissing);
+    expect(missing).toBe(true);
   });
 
   test('Eigene Buchung: Fehler bei ungültigem Betrag', async ({ page }) => {
@@ -90,7 +93,7 @@ test.describe('Transactions & Profile', () => {
     await page.goto('/transactions');
 
     const cancelBtn = page
-      .locator('#transaction-list .btn.btn-error.btn-xs')
+      .locator('#transaction-list button', { hasText: 'Stornieren' })
       .first();
     await expect(cancelBtn).toBeVisible({ timeout: 5000 });
     await cancelBtn.click();
@@ -111,7 +114,7 @@ test.describe('Transactions & Profile', () => {
   test('Profil ansehen', async ({ page }) => {
     await page.goto('/profile');
 
-    await expect(page.locator('.card')).toBeVisible();
+    await expect(page.locator('.card').first()).toBeVisible();
 
     await expect(page.getByText('E-Mail')).toBeVisible();
     await expect(page.getByText('Status')).toBeVisible();

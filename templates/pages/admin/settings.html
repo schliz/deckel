@@ -3,21 +3,21 @@
     <h1 class="text-2xl font-bold">Einstellungen</h1>
 
     <!-- Settings form -->
-    <form hx-post="/admin/settings" hx-target="#toast-zone" hx-swap="afterbegin">
+    <form hx-post="/admin/settings" hx-target="#toast-zone" hx-swap="afterbegin" hx-disabled-elt="find button[type=submit]">
         <!-- Limits -->
         <div class="card bg-base-200 shadow-sm mb-4">
             <div class="card-body p-4 space-y-4">
                 <h2 class="card-title text-lg">Limits</h2>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <fieldset class="fieldset">
-                        <label class="label">Warnlimit (€)</label>
-                        <input type="text" inputmode="decimal" name="warning_limit" pattern="[0-9-]+([,.][0-9]{1,2})?"
+                        <label class="label" for="s-warning_limit">Warnlimit (€)</label>
+                        <input id="s-warning_limit" type="text" inputmode="decimal" name="warning_limit" pattern="[0-9-]+([,.][0-9]{1,2})?"
                             value="{{centsToEuros .Settings.WarningLimit}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">Ausgabelimit (€)</label>
-                        <input type="text" inputmode="decimal" name="hard_spending_limit" pattern="[0-9-]+([,.][0-9]{1,2})?"
+                        <label class="label" for="s-hard_spending_limit">Ausgabelimit (€)</label>
+                        <input id="s-hard_spending_limit" type="text" inputmode="decimal" name="hard_spending_limit" pattern="[0-9-]+([,.][0-9]{1,2})?"
                             value="{{centsToEuros .Settings.HardSpendingLimit}}"
                             class="input input-sm w-full">
                     </fieldset>
@@ -39,42 +39,131 @@
                 <h2 class="card-title text-lg">Buchung & Bestellung</h2>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <fieldset class="fieldset">
-                        <label class="label">Eigenbuchung Min (€)</label>
-                        <input type="text" inputmode="decimal" name="custom_tx_min" pattern="[0-9-]+([,.][0-9]{1,2})?"
+                        <label class="label" for="s-custom_tx_min">Eigenbuchung Min (€)</label>
+                        <input id="s-custom_tx_min" type="text" inputmode="decimal" name="custom_tx_min" pattern="[0-9-]+([,.][0-9]{1,2})?"
                             value="{{centsToEuros .Settings.CustomTxMin}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">Eigenbuchung Max (€)</label>
-                        <input type="text" inputmode="decimal" name="custom_tx_max" pattern="[0-9-]+([,.][0-9]{1,2})?"
+                        <label class="label" for="s-custom_tx_max">Eigenbuchung Max (€)</label>
+                        <input id="s-custom_tx_max" type="text" inputmode="decimal" name="custom_tx_max" pattern="[0-9-]+([,.][0-9]{1,2})?"
                             value="{{centsToEuros .Settings.CustomTxMax}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">Max Anzahl pro Bestellung</label>
-                        <input type="number" name="max_item_quantity" min="1"
+                        <label class="label" for="s-max_item_quantity">Max Anzahl pro Bestellung</label>
+                        <input id="s-max_item_quantity" type="number" name="max_item_quantity" min="1"
                             value="{{.Settings.MaxItemQuantity}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">Stornofrist Minuten</label>
-                        <input type="number" name="cancellation_minutes" min="0"
+                        <label class="label" for="s-cancellation_minutes">Stornofrist Minuten</label>
+                        <input id="s-cancellation_minutes" type="number" name="cancellation_minutes" min="0"
                             value="{{.Settings.CancellationMinutes}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">Seitengröße</label>
-                        <input type="number" name="pagination_size" min="1"
+                        <label class="label" for="s-pagination_size">Seitengröße</label>
+                        <input id="s-pagination_size" type="number" name="pagination_size" min="1"
                             value="{{.Settings.PaginationSize}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">Anonymisierung nach (Monate, 0 = deaktiviert)</label>
-                        <input type="number" name="anonymize_after_months" min="0" max="120"
+                        <label class="label" for="s-anonymize_after_months">Anonymisierung nach (Monate, 0 = deaktiviert)</label>
+                        <input id="s-anonymize_after_months" type="number" name="anonymize_after_months" min="0" max="120"
                             value="{{.Settings.AnonymizeAfterMonths}}"
                             class="input input-sm w-full">
                     </fieldset>
                 </div>
+            </div>
+        </div>
+
+        <!-- Automation -->
+        <div class="card bg-base-200 shadow-sm mb-4" id="automation-settings">
+            <div class="card-body p-4 space-y-4">
+                <h2 class="card-title text-lg">Automatisierung</h2>
+                <p class="text-sm text-base-content/60">
+                    Geplante Aufgaben laufen im Hintergrund (Prüfung alle 15 Minuten, höchstens einmal pro Zeitraum).
+                    Standardmäßig ist alles ausgeschaltet. Geplante E-Mails benötigen einen SMTP-Host.
+                </p>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <fieldset class="fieldset sm:col-span-2">
+                        <label class="label cursor-pointer justify-start gap-2" for="s-auto_anonymize_enabled">
+                            <input type="checkbox" id="s-auto_anonymize_enabled" name="auto_anonymize_enabled" value="true"
+                                class="toggle toggle-primary toggle-sm" {{if .Settings.AutoAnonymizeEnabled}}checked{{end}}>
+                            <span>Automatisch anonymisieren (täglich, nach der oben eingestellten Frist)</span>
+                        </label>
+                    </fieldset>
+                    <fieldset class="fieldset">
+                        <label class="label" for="s-reminder_schedule">Erinnerungsmails</label>
+                        <select id="s-reminder_schedule" name="reminder_schedule" class="select select-sm w-full">
+                            <option value="off" {{if eq .Settings.ReminderSchedule "off"}}selected{{end}}>Aus</option>
+                            <option value="weekly" {{if eq .Settings.ReminderSchedule "weekly"}}selected{{end}}>Wöchentlich</option>
+                            <option value="monthly" {{if eq .Settings.ReminderSchedule "monthly"}}selected{{end}}>Monatlich</option>
+                        </select>
+                    </fieldset>
+                    <fieldset class="fieldset">
+                        <label class="label" for="s-reminder_limit_type">Erinnern bei</label>
+                        <select id="s-reminder_limit_type" name="reminder_limit_type" class="select select-sm w-full">
+                            <option value="warning" {{if eq .Settings.ReminderLimitType "warning"}}selected{{end}}>Unter Warnlimit</option>
+                            <option value="hard" {{if eq .Settings.ReminderLimitType "hard"}}selected{{end}}>Unter Ausgabelimit</option>
+                        </select>
+                    </fieldset>
+                    <fieldset class="fieldset">
+                        <label class="label" for="s-reminder_weekday">Wochentag (bei wöchentlich)</label>
+                        <select id="s-reminder_weekday" name="reminder_weekday" class="select select-sm w-full">
+                            <option value="1" {{if eq .Settings.ReminderWeekday 1}}selected{{end}}>Montag</option>
+                            <option value="2" {{if eq .Settings.ReminderWeekday 2}}selected{{end}}>Dienstag</option>
+                            <option value="3" {{if eq .Settings.ReminderWeekday 3}}selected{{end}}>Mittwoch</option>
+                            <option value="4" {{if eq .Settings.ReminderWeekday 4}}selected{{end}}>Donnerstag</option>
+                            <option value="5" {{if eq .Settings.ReminderWeekday 5}}selected{{end}}>Freitag</option>
+                            <option value="6" {{if eq .Settings.ReminderWeekday 6}}selected{{end}}>Samstag</option>
+                            <option value="7" {{if eq .Settings.ReminderWeekday 7}}selected{{end}}>Sonntag</option>
+                        </select>
+                    </fieldset>
+                    <fieldset class="fieldset">
+                        <label class="label" for="s-reminder_monthday">Tag im Monat (bei monatlich, 1–28)</label>
+                        <input id="s-reminder_monthday" type="number" name="reminder_monthday" min="1" max="28"
+                            value="{{.Settings.ReminderMonthday}}" class="input input-sm w-full">
+                    </fieldset>
+                    <fieldset class="fieldset sm:col-span-2">
+                        <label class="label cursor-pointer justify-start gap-2" for="s-statement_email_enabled">
+                            <input type="checkbox" id="s-statement_email_enabled" name="statement_email_enabled" value="true"
+                                class="toggle toggle-primary toggle-sm" {{if .Settings.StatementEmailEnabled}}checked{{end}}>
+                            <span>Monatlichen Kontoauszug per E-Mail senden (am 1. für den Vormonat)</span>
+                        </label>
+                    </fieldset>
+                </div>
+            </div>
+        </div>
+
+        <!-- Privacy -->
+        <div class="card bg-base-200 shadow-sm mb-4">
+            <div class="card-body p-4 space-y-4">
+                <h2 class="card-title text-lg">Datenschutz</h2>
+                <fieldset class="fieldset">
+                    <label class="label cursor-pointer justify-start gap-2" for="s-kiosk_hide_balances">
+                        <input type="checkbox" id="s-kiosk_hide_balances" name="kiosk_hide_balances" value="true"
+                            class="toggle toggle-primary toggle-sm" {{if .Settings.KioskHideBalances}}checked{{end}}>
+                        <span>Guthaben am Kiosk ausblenden</span>
+                    </label>
+                </fieldset>
+                <fieldset class="fieldset">
+                    <label class="label cursor-pointer justify-start gap-2" for="s-show_leaderboard">
+                        <input type="checkbox" id="s-show_leaderboard" name="show_leaderboard" value="true"
+                            class="toggle toggle-primary toggle-sm" {{if .Settings.ShowLeaderboard}}checked{{end}}>
+                        <span>Rangliste und Gesamtsaldo für Mitglieder anzeigen</span>
+                    </label>
+                    <p class="text-xs text-base-content/60">Admins sehen beides immer. Das eigene Guthaben bleibt für jedes Mitglied sichtbar.</p>
+                </fieldset>
+                <fieldset class="fieldset">
+                    <label class="label cursor-pointer justify-start gap-2" for="s-anonymize_descriptions">
+                        <input type="checkbox" id="s-anonymize_descriptions" name="anonymize_descriptions" value="true"
+                            class="toggle toggle-primary toggle-sm" {{if .Settings.AnonymizeDescriptions}}checked{{end}}>
+                        <span>Freitexte bei Anonymisierung entfernen</span>
+                    </label>
+                    <p class="text-xs text-base-content/60">Freitexte von Eigenbuchungen, Einzahlungen und Stornos können personenbezogene Daten enthalten. Aktiviert, werden sie bei der Anonymisierung durch einen neutralen Text ersetzt (Betrag, Datum und Artikel bleiben). Deaktiviert bleibt der Buchungstext für die Aufbewahrung (GoBD) erhalten.</p>
+                </fieldset>
             </div>
         </div>
 
@@ -84,39 +173,45 @@
                 <h2 class="card-title text-lg">E-Mail (SMTP)</h2>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <fieldset class="fieldset">
-                        <label class="label">SMTP Host</label>
-                        <input type="text" name="smtp_host"
+                        <label class="label" for="s-smtp_host">SMTP Host</label>
+                        <input id="s-smtp_host" type="text" name="smtp_host"
                             value="{{.Settings.SMTPHost}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">SMTP Port</label>
-                        <input type="number" name="smtp_port" min="1" max="65535"
+                        <label class="label" for="s-smtp_port">SMTP Port</label>
+                        <input id="s-smtp_port" type="number" name="smtp_port" min="1" max="65535"
                             value="{{.Settings.SMTPPort}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">SMTP Benutzer</label>
-                        <input type="text" name="smtp_user"
+                        <label class="label" for="s-smtp_user">SMTP Benutzer</label>
+                        <input id="s-smtp_user" type="text" name="smtp_user"
                             value="{{.Settings.SMTPUser}}"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">SMTP Passwort</label>
-                        <input type="password" name="smtp_password"
-                            value="{{.Settings.SMTPPassword}}"
+                        <label class="label" for="s-smtp_password">SMTP Passwort</label>
+                        <input type="password" id="s-smtp_password" name="smtp_password" value=""
+                            autocomplete="new-password"
+                            placeholder="{{if .SMTPPasswordSet}}gesetzt – leer lassen, um es beizubehalten{{else}}nicht gesetzt{{end}}"
                             class="input input-sm w-full">
+                        <label class="label cursor-pointer justify-start gap-2 mt-1" for="s-smtp_password_clear">
+                            <input type="checkbox" id="s-smtp_password_clear" name="smtp_password_clear" value="true"
+                                class="checkbox checkbox-sm">
+                            <span class="text-xs">Passwort entfernen</span>
+                        </label>
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">Absender-Name</label>
-                        <input type="text" name="smtp_from_name"
+                        <label class="label" for="s-smtp_from_name">Absender-Name</label>
+                        <input id="s-smtp_from_name" type="text" name="smtp_from_name"
                             value="{{.Settings.SMTPFromName}}"
                             placeholder="z.B. K4-Bar"
                             class="input input-sm w-full">
                     </fieldset>
                     <fieldset class="fieldset">
-                        <label class="label">Absender-Email</label>
-                        <input type="text" name="smtp_from"
+                        <label class="label" for="s-smtp_from">Absender-Email</label>
+                        <input id="s-smtp_from" type="text" name="smtp_from"
                             value="{{.Settings.SMTPFrom}}"
                             class="input input-sm w-full">
                     </fieldset>
@@ -129,14 +224,14 @@
             <div class="card-body p-4 space-y-4">
                 <h2 class="card-title text-lg">Email-Vorlage</h2>
                 <fieldset class="fieldset">
-                    <label class="label">Betreff</label>
-                    <input type="text" name="email_subject"
+                    <label class="label" for="s-email_subject">Betreff</label>
+                    <input id="s-email_subject" type="text" name="email_subject"
                         value="{{.Settings.EmailSubject}}"
                         class="input input-sm w-full">
                 </fieldset>
                 <fieldset class="fieldset">
-                    <label class="label">Inhalt</label>
-                    <textarea name="email_template" rows="8"
+                    <label class="label" for="s-email_template">Inhalt</label>
+                    <textarea id="s-email_template" name="email_template" rows="8"
                         class="textarea w-full font-mono text-sm">{{.Settings.EmailTemplate}}</textarea>
                 </fieldset>
                 <div class="text-xs text-base-content/50">

@@ -1,0 +1,9 @@
+{{define "favorite-button"}}
+<button type="button" class="btn btn-ghost btn-circle fav-btn text-lg {{if .Fav}}text-warning{{else}}text-base-content/50{{end}}"
+    data-fav-item="{{.ItemID}}"
+    aria-pressed="{{if .Fav}}true{{else}}false{{end}}"
+    aria-label="{{if .Fav}}{{.Name}} aus Favoriten entfernen{{else}}{{.Name}} zu Favoriten hinzufügen{{end}}"
+    hx-post="/menu/items/{{.ItemID}}/favorite"
+    hx-swap="outerHTML"
+    hx-disabled-elt="this"><span aria-hidden="true" data-fav-glyph>{{if .Fav}}★{{else}}☆{{end}}</span></button>
+{{end}}

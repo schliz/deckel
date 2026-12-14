@@ -16,7 +16,7 @@
         {{else}}{{if $tx.ItemTitle}}{{$tx.ItemTitle}}{{if $tx.Quantity}} × {{$tx.Quantity}}{{end}}{{else if $tx.Description}}{{$tx.Description}}{{else}}—{{end}}{{end}}
         </span>
     </td>
-    <td class="text-right font-mono {{if $tx.CancelledAt}}line-through{{end}} {{if lt $tx.Amount 0}}text-error{{else}}text-success{{end}}">
+    <td class="text-right tabular-nums whitespace-nowrap {{if $tx.CancelledAt}}line-through{{end}} {{if lt $tx.Amount 0}}text-error{{else}}text-success{{end}}">
         {{formatCents $tx.Amount}}
     </td>
     <td>
@@ -28,7 +28,7 @@
     <td>
         {{if and (not $tx.CancelledAt) (ne $tx.Type "cancellation") (withinMinutes $tx.CreatedAt $cancelMin)}}
         <button class="btn btn-error btn-xs"
-            hx-get="/admin/transactions/{{$tx.ID}}/cancel"
+            hx-get="/admin/transactions/{{$tx.ID}}/cancel?page={{index . "Page"}}"
             hx-target="#modal">
             Stornieren
         </button>

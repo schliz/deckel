@@ -2,12 +2,12 @@ package admin
 
 // Admin deposit flow: modal that prompts for an amount, plus the handler
 // that books the deposit transaction and refreshes the user row and header
-// stats. Uses the rejectKioskTarget and userRowData helpers from users.go.
+// stats. Uses the userRowData helper from users.go.
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,8 +15,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/schliz/deckel/internal/auth"
 	"github.com/schliz/deckel/internal/handler"
+	"github.com/schliz/deckel/internal/ledger"
 	"github.com/schliz/deckel/internal/middleware"
 	"github.com/schliz/deckel/internal/model"
+	"github.com/schliz/deckel/internal/money"
 	"github.com/schliz/deckel/internal/store"
 )
 
@@ -42,8 +44,9 @@ func (h *Handler) DepositModal(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	data := map[string]any{
-		"User":      user,
-		"CSRFToken": middleware.CSRFTokenFromContext(ctx),
+		"User":           user,
+		"CSRFToken":      middleware.CSRFTokenFromContext(ctx),
+		"IdempotencyKey": ledger.NewKey(),
 	}
 
 	h.Renderer.Fragment(w, r, "payment-modal", data)
@@ -61,16 +64,13 @@ func (h *Handler) RegisterDeposit(w http.ResponseWriter, r *http.Request) error 
 		return &handler.ValidationError{Message: "ungültige Benutzer-ID"}
 	}
 
-	if err := rejectKioskTarget(ctx, db, id); err != nil {
-		return err
+	amountCents, err := money.ParseEuro(r.FormValue("amount"), ledger.MaxDepositCents)
+	if err != nil || amountCents <= 0 {
+		if err == nil || errors.Is(err, money.ErrSign) {
+			err = money.ErrInvalid
+		}
+		return &handler.ValidationError{Message: err.Error()}
 	}
-
-	// Parse Euro amount string to cents (accepts both comma and period).
-	amountFloat, err := strconv.ParseFloat(handler.NormalizeDecimal(r.FormValue("amount")), 64)
-	if err != nil || amountFloat <= 0 {
-		return &handler.ValidationError{Message: "Ungültiger Betrag"}
-	}
-	amountCents := int64(math.Round(amountFloat * 100))
 
 	// Optional note, default to "Einzahlung".
 	note := strings.TrimSpace(r.FormValue("note"))
@@ -81,63 +81,34 @@ func (h *Handler) RegisterDeposit(w http.ResponseWriter, r *http.Request) error 
 		return err
 	}
 
-	// Create deposit transaction (positive amount = credit).
-	createdBy := reqUser.ID
-	targetID := id
-	txn := &model.Transaction{
-		UserID:          &targetID,
-		Amount:          amountCents,
-		Description:     &note,
-		Type:            "deposit",
-		CreatedByUserID: &createdBy,
-	}
-
-	err = h.Store.WithTx(ctx, func(tx pgx.Tx) error {
-		_, err := store.CreateTransaction(ctx, tx, txn)
-		return err
+	_, err = h.Ledger().Deposit(ctx, ledger.DepositInput{
+		Actor:        handler.ActorFrom(reqUser),
+		TargetUserID: id,
+		Cents:        amountCents,
+		Note:         note,
+		Key:          ledger.NormalizeKey(r.FormValue("idempotency_key")),
+		Hook: func(ctx context.Context, tx pgx.Tx, txn *model.Transaction) error {
+			return audit(ctx, tx, reqUser, "user.deposit", "user", id, map[string]any{
+				"amount_cents":   amountCents,
+				"transaction_id": txn.ID,
+			})
+		},
 	})
 	if err != nil {
-		return fmt.Errorf("register deposit: %w", err)
+		return err
 	}
-
-	// Build response: user-row as primary body + OOB toast + OOB header-stats.
-	// Modal is closed client-side via hx-on::after-request on the button.
 
 	// Render user row as primary body (swapped into hx-target via outerHTML).
 	ub, err := store.GetUserWithBalance(ctx, db, id)
 	if err != nil {
 		return fmt.Errorf("register deposit: fetch user: %w", err)
 	}
-	h.Renderer.Fragment(w, r, "user-row", userRowData(*ub, reqUser.ID))
 
-	// OOB toast.
+	handler.Trigger(w, handler.EventCloseModal, handler.EventBalanceChanged)
+	h.Renderer.Fragment(w, r, "user-row", userRowData(*ub, reqUser.ID))
 	h.Renderer.AppendOOB(w, "toast", map[string]string{
 		"Type":    "success",
 		"Message": "Einzahlung gebucht!",
 	})
-
-	// Fetch settings for header-stats.
-	settings, err := store.GetSettings(ctx, db)
-	if err != nil {
-		return fmt.Errorf("register deposit: get settings: %w", err)
-	}
-
-	// OOB header-stats update.
-	newBalance, _ := store.GetUserBalance(ctx, db, reqUser.ID)
-	totalBalance, _ := store.GetAllBalancesSum(ctx, db)
-	negativeSum, _ := store.GetNegativeBalancesSum(ctx, db)
-	rank, total, _ := store.GetUserRank(ctx, db, reqUser.ID)
-
-	h.Renderer.AppendOOB(w, "header-stats", map[string]any{
-		"UserBalance":         newBalance,
-		"TotalBalance":        totalBalance,
-		"NegativeBalancesSum": negativeSum,
-		"UserRank":            rank,
-		"TotalUsers":          total,
-		"Settings":            settings,
-		"User":                reqUser,
-		"OOB":                 true,
-	})
-
 	return nil
 }

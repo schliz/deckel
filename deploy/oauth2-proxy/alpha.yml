@@ -1,0 +1,55 @@
+# oauth2-proxy alpha configuration (production / docker-compose.yml).
+# Loaded with --alpha-config. Values written as ${VAR} are substituted from the
+# container environment; see the oauth2_proxy service in docker-compose.yml.
+#
+# Alpha config is incompatible with the legacy flags pass-user-headers,
+# set-xauthrequest, pass-access-token, upstream, provider, client-id,
+# client-secret, oidc-* and backend-logout-url, so those live here.
+upstreamConfig:
+  upstreams:
+    - id: deckel
+      path: /
+      uri: ${PROXY_UPSTREAM}
+
+providers:
+  - id: oidc
+    provider: ${PROXY_PROVIDER}
+    clientID: ${PROXY_CLIENT_ID}
+    clientSecret: ${PROXY_CLIENT_SECRET}
+    backendLogoutURL: ${PROXY_BACKEND_LOGOUT_URL}
+    oidcConfig:
+      issuerURL: ${PROXY_OIDC_ISSUER_URL}
+      emailClaim: email
+      groupsClaim: groups
+
+server:
+  bindAddress: 0.0.0.0:4180
+
+injectRequestHeaders:
+  # Shared secret proving the request went through oauth2-proxy. The app
+  # compares it against DECKEL_TRUSTED_PROXY_SECRET. Use fromEnv (raw value);
+  # secretSource.value would be sent verbatim as base64 text in v7.15.6.
+  - name: X-Proxy-Auth
+    values:
+      - secretSource:
+          fromEnv: PROXY_TRUSTED_SECRET
+  - name: X-Forwarded-User
+    values:
+      - claimSource:
+          claim: user
+  - name: X-Forwarded-Email
+    values:
+      - claimSource:
+          claim: email
+  - name: X-Forwarded-Groups
+    values:
+      - claimSource:
+          claim: groups
+  - name: X-Forwarded-Preferred-Username
+    values:
+      - claimSource:
+          claim: preferred_username
+  - name: X-Forwarded-Access-Token
+    values:
+      - claimSource:
+          claim: access_token

@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/schliz/deckel/internal/auth"
 	"github.com/schliz/deckel/internal/handler"
+	"github.com/schliz/deckel/internal/ledger"
 	"github.com/schliz/deckel/internal/middleware"
 	"github.com/schliz/deckel/internal/model"
 	"github.com/schliz/deckel/internal/store"
@@ -39,32 +41,13 @@ func (h *Handler) AdminTransactionList(w http.ResponseWriter, r *http.Request) e
 		return fmt.Errorf("admin transaction list: get settings: %w", err)
 	}
 
-	// Read page query param (default 1).
-	page := 1
-	if p := r.URL.Query().Get("page"); p != "" {
-		if parsed, err := strconv.Atoi(p); err == nil && parsed > 0 {
-			page = parsed
-		}
-	}
-
-	limit := settings.PaginationSize
-	offset := (page - 1) * limit
-
 	// Fetch paginated transactions with user info.
-	transactions, total, err := store.ListAllTransactions(ctx, db, limit, offset)
+	transactions, paging, err := handler.ListPage(settings.PaginationSize, handler.PageParam(r),
+		func(limit, offset int) ([]model.TransactionWithUser, int, error) {
+			return store.ListAllTransactions(ctx, db, limit, offset)
+		})
 	if err != nil {
 		return fmt.Errorf("admin transaction list: list transactions: %w", err)
-	}
-
-	// Compute total pages.
-	totalPages := 0
-	if total > 0 {
-		totalPages = (total + limit - 1) / limit
-	}
-
-	// Clamp page to valid range.
-	if page > totalPages && totalPages > 0 {
-		page = totalPages
 	}
 
 	data := AdminTransactionsPageData{
@@ -73,8 +56,8 @@ func (h *Handler) AdminTransactionList(w http.ResponseWriter, r *http.Request) e
 		Settings:          settings,
 		CSRFToken:         middleware.CSRFTokenFromContext(ctx),
 		ActivePage:        "admin-transactions",
-		Page:              page,
-		TotalPages:        totalPages,
+		Page:              paging.Page,
+		TotalPages:        paging.TotalPages,
 		LowBalanceWarning: handler.IsLowBalance(user, settings),
 	}
 
@@ -129,37 +112,14 @@ func (h *Handler) AdminUserTransactionList(w http.ResponseWriter, r *http.Reques
 		return fmt.Errorf("admin user transaction list: get settings: %w", err)
 	}
 
-	// Read page query param (default 1).
-	page := 1
-	if p := r.URL.Query().Get("page"); p != "" {
-		if parsed, err := strconv.Atoi(p); err == nil && parsed > 0 {
-			page = parsed
-		}
-	}
-
-	limit := settings.PaginationSize
-	offset := (page - 1) * limit
-
 	// Fetch paginated transactions for the target user.
-	transactions, total, err := store.ListTransactionsByUser(ctx, db, id, limit, offset)
+	transactions, paging, err := handler.ListPage(settings.PaginationSize, handler.PageParam(r),
+		func(limit, offset int) ([]model.Transaction, int, error) {
+			return store.ListTransactionsByUser(ctx, db, id, limit, offset)
+		})
 	if err != nil {
 		return fmt.Errorf("admin user transaction list: list transactions: %w", err)
 	}
-
-	// Compute total pages.
-	totalPages := 0
-	if total > 0 {
-		totalPages = (total + limit - 1) / limit
-	}
-
-	// Clamp page to valid range.
-	if page > totalPages && totalPages > 0 {
-		page = totalPages
-	}
-
-	// The synthetic "Anfangsbestand" row only makes sense on the oldest page
-	// (transactions are newest-first), and only if there is a carryover to show.
-	showCarryover := targetUser.BalanceCarryover != 0 && (totalPages == 0 || page >= totalPages)
 
 	data := AdminUserTransactionsPageData{
 		User:              user,
@@ -168,10 +128,10 @@ func (h *Handler) AdminUserTransactionList(w http.ResponseWriter, r *http.Reques
 		Settings:          settings,
 		CSRFToken:         middleware.CSRFTokenFromContext(ctx),
 		ActivePage:        "admin-users",
-		Page:              page,
-		TotalPages:        totalPages,
+		Page:              paging.Page,
+		TotalPages:        paging.TotalPages,
 		LowBalanceWarning: handler.IsLowBalance(user, settings),
-		ShowCarryover:     showCarryover,
+		ShowCarryover:     paging.ShowCarryover(targetUser.BalanceCarryover),
 	}
 
 	if handler.IsHTMX(r) {
@@ -195,10 +155,10 @@ type AdminCancelModalData struct {
 // AdminCancelModal renders the cancel confirmation modal for an admin cancelling any transaction.
 func (h *Handler) AdminCancelModal(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
+	user := auth.UserFromContext(ctx)
 	db := h.Store.DB()
 
-	idStr := r.PathValue("id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		return &handler.NotFoundError{Message: "Transaktion nicht gefunden"}
 	}
@@ -211,47 +171,28 @@ func (h *Handler) AdminCancelModal(w http.ResponseWriter, r *http.Request) error
 		return fmt.Errorf("admin cancel modal: get transaction: %w", err)
 	}
 
-	if txn.CancelledAt != nil {
-		return &handler.ValidationError{Message: "Transaktion wurde bereits storniert"}
-	}
-
-	if txn.Type == "cancellation" {
-		return &handler.ValidationError{Message: "Stornobuchungen können nicht storniert werden"}
-	}
-
 	settings, err := store.GetSettings(ctx, db)
 	if err != nil {
 		return fmt.Errorf("admin cancel modal: get settings: %w", err)
 	}
 
-	if time.Since(txn.CreatedAt) > time.Duration(settings.CancellationMinutes)*time.Minute {
-		return &handler.ValidationError{Message: "Stornierungsfenster abgelaufen"}
+	if err := ledger.CanCancel(handler.ActorFrom(user), txn, settings, time.Now(), ledger.ModeAdmin); err != nil {
+		return err
 	}
 
-	if txn.UserID == nil {
-		return &handler.ValidationError{Message: "Transaktion ist anonymisiert"}
-	}
-
-	// Get user name for display.
-	var userName string
-	err = db.QueryRow(ctx, `SELECT full_name FROM users WHERE id = $1`, *txn.UserID).Scan(&userName)
+	// Get user name for display. CanCancel guarantees UserID != nil.
+	target, err := store.GetUserWithBalance(ctx, db, *txn.UserID)
 	if err != nil {
-		return fmt.Errorf("admin cancel modal: get user name: %w", err)
-	}
-
-	// Read page query param (default 1).
-	page := 1
-	if p := r.URL.Query().Get("page"); p != "" {
-		if parsed, err := strconv.Atoi(p); err == nil && parsed > 0 {
-			page = parsed
-		}
+		return fmt.Errorf("admin cancel modal: get user: %w", err)
 	}
 
 	// The cancel confirmation is used both from the global admin transaction
 	// list and from a single user's transaction list; the origin query param
-	// tells us which list to target and refresh on submit.
+	// tells us which list to target and refresh on submit. Either way the page
+	// travels along so the refreshed list stays where the admin was.
+	page := handler.PageParam(r)
 	listTarget := "#admin-transaction-list"
-	postURL := fmt.Sprintf("/admin/transactions/%d/cancel", id)
+	postURL := fmt.Sprintf("/admin/transactions/%d/cancel?page=%d", id, page)
 	if r.URL.Query().Get("origin") == "user" {
 		listTarget = "#admin-user-transaction-list"
 		postURL = fmt.Sprintf("/admin/transactions/%d/cancel?origin=user&page=%d", id, page)
@@ -259,7 +200,7 @@ func (h *Handler) AdminCancelModal(w http.ResponseWriter, r *http.Request) error
 
 	data := AdminCancelModalData{
 		Transaction: txn,
-		UserName:    userName,
+		UserName:    target.FullName,
 		CSRFToken:   middleware.CSRFTokenFromContext(ctx),
 		ListTarget:  listTarget,
 		PostURL:     postURL,
@@ -275,26 +216,27 @@ func (h *Handler) AdminCancelTransaction(w http.ResponseWriter, r *http.Request)
 	user := auth.UserFromContext(ctx)
 	db := h.Store.DB()
 
-	idStr := r.PathValue("id")
-	id, err := strconv.ParseInt(idStr, 10, 64)
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		return &handler.NotFoundError{Message: "Transaktion nicht gefunden"}
 	}
 
-	txn, err := store.GetTransaction(ctx, db, id)
+	// Eligibility is checked (again) under the row lock inside the ledger;
+	// the audit event is written in the same transaction.
+	orig, err := h.Ledger().Cancel(ctx, ledger.CancelInput{
+		Actor: handler.ActorFrom(user),
+		TxnID: id,
+		Mode:  ledger.ModeAdmin,
+		Hook: func(ctx context.Context, tx pgx.Tx, txn *model.Transaction) error {
+			details := map[string]any{"amount_cents": txn.Amount, "type": txn.Type}
+			if txn.UserID != nil {
+				details["user_id"] = *txn.UserID
+			}
+			return audit(ctx, tx, user, "transaction.cancel", "transaction", txn.ID, details)
+		},
+	})
 	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			return &handler.NotFoundError{Message: "Transaktion nicht gefunden"}
-		}
-		return fmt.Errorf("admin cancel transaction: get transaction: %w", err)
-	}
-
-	if txn.CancelledAt != nil {
-		return &handler.ValidationError{Message: "Transaktion wurde bereits storniert"}
-	}
-
-	if txn.Type == "cancellation" {
-		return &handler.ValidationError{Message: "Stornobuchungen können nicht storniert werden"}
+		return err
 	}
 
 	settings, err := store.GetSettings(ctx, db)
@@ -302,74 +244,41 @@ func (h *Handler) AdminCancelTransaction(w http.ResponseWriter, r *http.Request)
 		return fmt.Errorf("admin cancel transaction: get settings: %w", err)
 	}
 
-	if time.Since(txn.CreatedAt) > time.Duration(settings.CancellationMinutes)*time.Minute {
-		return &handler.ValidationError{Message: "Stornierungsfenster abgelaufen"}
-	}
+	// Re-render the transaction list for the current page. The origin query
+	// param determines whether this was triggered from the global admin
+	// transaction list or from a single user's transaction list.
+	limit := settings.PaginationSize
+	page := handler.PageParam(r)
 
-	err = h.Store.WithTx(ctx, func(tx pgx.Tx) error {
-		return store.CancelTransaction(ctx, tx, id, user.ID)
-	})
-	if err != nil {
-		if errors.Is(err, store.ErrAnonymized) {
-			return &handler.ValidationError{Message: "Transaktion ist anonymisiert"}
-		}
-		return fmt.Errorf("admin cancel transaction: %w", err)
-	}
+	handler.Trigger(w, handler.EventCloseModal, handler.EventBalanceChanged)
 
-	// Success toast.
 	h.Renderer.Fragment(w, r, "toast", map[string]string{
 		"Type":    "success",
 		"Message": "Transaktion storniert!",
 	})
 
-	// Render OOB header-stats update (total balance changes on cancel).
-	reqUser := auth.UserFromContext(ctx)
-	newBalance, _ := store.GetUserBalance(ctx, db, reqUser.ID)
-	totalBalance, _ := store.GetAllBalancesSum(ctx, db)
-	negativeSum, _ := store.GetNegativeBalancesSum(ctx, db)
-	rank, total, _ := store.GetUserRank(ctx, db, reqUser.ID)
-
-	h.Renderer.AppendOOB(w, "header-stats", map[string]any{
-		"UserBalance":         newBalance,
-		"TotalBalance":        totalBalance,
-		"NegativeBalancesSum": negativeSum,
-		"UserRank":            rank,
-		"TotalUsers":          total,
-		"Settings":            settings,
-		"User":                reqUser,
-		"OOB":                 true,
-	})
-
-	// Re-render the transaction list for the current page. The origin query
-	// param determines whether this was triggered from the global admin
-	// transaction list or from a single user's transaction list.
-	page := 1
-	if p := r.URL.Query().Get("page"); p != "" {
-		if parsed, err := strconv.Atoi(p); err == nil && parsed > 0 {
-			page = parsed
-		}
-	}
-	limit := settings.PaginationSize
-	offset := (page - 1) * limit
-
 	if r.URL.Query().Get("origin") == "user" {
-		userID := *txn.UserID
+		userID := *orig.UserID
 
 		targetUser, err := store.GetUserWithBalance(ctx, db, userID)
 		if err != nil {
 			return fmt.Errorf("admin cancel transaction: get user with balance: %w", err)
 		}
 
-		transactions, totalTxns, err := store.ListTransactionsByUser(ctx, db, userID, limit, offset)
+		transactions, paging, err := handler.ListPage(limit, page,
+			func(limit, offset int) ([]model.Transaction, int, error) {
+				return store.ListTransactionsByUser(ctx, db, userID, limit, offset)
+			})
 		if err != nil {
 			return fmt.Errorf("admin cancel transaction: list transactions by user: %w", err)
 		}
-		totalPages := 0
-		if totalTxns > 0 {
-			totalPages = (totalTxns + limit - 1) / limit
-		}
 
-		showCarryover := targetUser.BalanceCarryover != 0 && (totalPages == 0 || page >= totalPages)
+		// The target user's balance is shown in the page header, outside the
+		// swapped list, so it needs its own OOB update.
+		h.Renderer.AppendOOB(w, "admin-user-balance", map[string]any{
+			"Balance": targetUser.Balance,
+			"OOB":     true,
+		})
 
 		h.Renderer.AppendOOB(w, "admin-user-transaction-list", AdminUserTransactionsPageData{
 			User:          user,
@@ -378,33 +287,30 @@ func (h *Handler) AdminCancelTransaction(w http.ResponseWriter, r *http.Request)
 			Settings:      settings,
 			CSRFToken:     middleware.CSRFTokenFromContext(ctx),
 			ActivePage:    "admin-users",
-			Page:          page,
-			TotalPages:    totalPages,
-			ShowCarryover: showCarryover,
+			Page:          paging.Page,
+			TotalPages:    paging.TotalPages,
+			ShowCarryover: paging.ShowCarryover(targetUser.BalanceCarryover),
 		})
-	} else {
-		transactions, totalTxns, err := store.ListAllTransactions(ctx, db, limit, offset)
-		if err != nil {
-			return fmt.Errorf("admin cancel transaction: list transactions: %w", err)
-		}
-		totalPages := 0
-		if totalTxns > 0 {
-			totalPages = (totalTxns + limit - 1) / limit
-		}
-
-		h.Renderer.AppendOOB(w, "admin-transaction-list", AdminTransactionsPageData{
-			User:         user,
-			Transactions: transactions,
-			Settings:     settings,
-			CSRFToken:    middleware.CSRFTokenFromContext(ctx),
-			ActivePage:   "admin-transactions",
-			Page:         page,
-			TotalPages:   totalPages,
-		})
+		return nil
 	}
 
-	// Close modal.
-	w.Write([]byte(`<div id="modal" hx-swap-oob="innerHTML" style="display:none"></div>`))
+	transactions, paging, err := handler.ListPage(limit, page,
+		func(limit, offset int) ([]model.TransactionWithUser, int, error) {
+			return store.ListAllTransactions(ctx, db, limit, offset)
+		})
+	if err != nil {
+		return fmt.Errorf("admin cancel transaction: list transactions: %w", err)
+	}
+
+	h.Renderer.AppendOOB(w, "admin-transaction-list", AdminTransactionsPageData{
+		User:         user,
+		Transactions: transactions,
+		Settings:     settings,
+		CSRFToken:    middleware.CSRFTokenFromContext(ctx),
+		ActivePage:   "admin-transactions",
+		Page:         paging.Page,
+		TotalPages:   paging.TotalPages,
+	})
 
 	return nil
 }

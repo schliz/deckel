@@ -1,21 +1,20 @@
 {{define "kiosk-success"}}
-<div id="kiosk-success-overlay" class="fixed inset-0 z-50 flex items-center justify-center bg-base-100/90"
-     onclick="window.location.href='/kiosk'">
-    <div class="card {{if .Warning}}bg-warning text-warning-content{{else}}bg-success text-success-content{{end}} shadow-xl max-w-md mx-auto">
-        <div class="card-body text-center">
-            <div class="text-5xl mb-4">✓</div>
-            <h2 class="card-title justify-center text-2xl">{{.Title}}</h2>
-            <p class="text-xl">{{.UserName}}</p>
-            <p class="text-lg">{{.Subtitle}}</p>
-            <p class="text-2xl font-bold mt-2">{{formatCents .TotalAmount}}</p>
-            <p class="text-sm mt-2">Neues Guthaben: {{formatCents .NewBalance}}</p>
-            {{if .Warning}}
-            <div class="mt-4 font-semibold">Niedriges Guthaben — bitte bald einzahlen!</div>
-            {{end}}
-        </div>
+{{/* Full-screen and a single button on purpose, see order-success. Mistakes
+     are cancelled under Letzte Buchungen. */}}
+<dialog class="modal" aria-labelledby="kiosk-success-title" data-redirect-url="/kiosk" data-redirect-delay="3000">
+    <div class="modal-box confirm-screen {{if and .Warning (not .HideBalance)}}bg-warning text-warning-content{{else}}bg-success text-success-content{{end}}">
+        <div class="text-7xl" aria-hidden="true">✓</div>
+        <h2 id="kiosk-success-title" class="text-3xl font-bold">{{.Title}}</h2>
+        <p class="text-2xl">{{.UserName}}</p>
+        <p class="text-xl opacity-90">{{.Subtitle}}</p>
+        <p class="text-4xl font-extrabold tabular-nums">{{formatCents .TotalAmount}}</p>
+        {{if not .HideBalance}}
+        <p class="text-lg">Neues Guthaben: {{formatCents .NewBalance}}</p>
+        {{end}}
+        {{if and .Warning (not .HideBalance)}}
+        <div class="text-lg font-semibold">Niedriges Guthaben — bitte bald einzahlen!</div>
+        {{end}}
+        <button type="button" class="btn btn-outline btn-xl border-2 border-current text-inherit w-full max-w-xs mt-6" data-close-modal>Fertig</button>
     </div>
-</div>
-<script>
-    setTimeout(function() { window.location.href = '/kiosk'; }, 3000);
-</script>
+</dialog>
 {{end}}

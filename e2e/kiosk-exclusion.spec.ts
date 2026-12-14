@@ -20,8 +20,8 @@ test.describe('Kiosk User Exclusion', () => {
     await page.goto('/kiosk');
 
     // Should see item categories and items
-    await expect(page.getByText('Getränke')).toBeVisible();
-    await expect(page.getByText('Bier')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Getränke' })).toBeVisible();
+    await expect(page.locator('a.card', { hasText: 'Bier' })).toBeVisible();
   });
 
   test('Kiosk-Benutzerauswahl — kiosk user not in target list', async ({ page }) => {

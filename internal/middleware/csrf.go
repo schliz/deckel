@@ -5,6 +5,7 @@ import (
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"log/slog"
 	"net/http"
@@ -23,11 +24,12 @@ func CSRFTokenFromContext(ctx context.Context) string {
 // CSRF returns a middleware that provides CSRF protection.
 // It generates a random token stored in an HttpOnly cookie and validates
 // the X-CSRF-Token header on mutating requests (POST, PUT, DELETE, PATCH).
-// The secret is used to HMAC-sign the token for tamper detection.
-func CSRF(secret []byte) Middleware {
+// The secret is used to HMAC-sign the token for tamper detection. The cookie
+// is Secure unless insecureCookie is set (plain-HTTP previews only).
+func CSRF(secret []byte, insecureCookie bool) Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			token := getOrCreateToken(w, r, secret)
+			token := getOrCreateToken(w, r, secret, !insecureCookie)
 
 			// Store token in context for templates.
 			ctx := context.WithValue(r.Context(), csrfContextKey{}, token)
@@ -37,7 +39,7 @@ func CSRF(secret []byte) Middleware {
 			switch r.Method {
 			case http.MethodPost, http.MethodPut, http.MethodDelete, http.MethodPatch:
 				headerToken := r.Header.Get("X-CSRF-Token")
-				if headerToken == "" || headerToken != token {
+				if headerToken == "" || subtle.ConstantTimeCompare([]byte(headerToken), []byte(token)) != 1 {
 					slog.Warn("CSRF token mismatch",
 						"method", r.Method,
 						"path", r.URL.Path,
@@ -54,7 +56,7 @@ func CSRF(secret []byte) Middleware {
 
 // getOrCreateToken reads the CSRF token from the cookie. If absent or invalid,
 // it generates a new token and sets the cookie.
-func getOrCreateToken(w http.ResponseWriter, r *http.Request, secret []byte) string {
+func getOrCreateToken(w http.ResponseWriter, r *http.Request, secret []byte, secure bool) string {
 	cookie, err := r.Cookie("_csrf")
 	if err == nil {
 		// Validate the cookie value: it should be token.signature
@@ -73,7 +75,7 @@ func getOrCreateToken(w http.ResponseWriter, r *http.Request, secret []byte) str
 		Value:    signed,
 		Path:     "/",
 		HttpOnly: true,
-		Secure:   true,
+		Secure:   secure,
 		SameSite: http.SameSiteStrictMode,
 	})
 

@@ -1,12 +1,15 @@
 {{define "user-list"}}
 {{$currentUserID := .User.ID}}
+<input type="hidden" form="user-filter-form" name="sort" value="{{.Sort}}">
+<input type="hidden" form="user-filter-form" name="dir" value="{{.Dir}}">
 <div class="overflow-x-auto">
     <table class="table table-zebra w-full">
         <thead>
             <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th class="text-right">Guthaben</th>
+                {{template "user-sort-th" .Cols.name}}
+                <th class="hidden md:table-cell">Email</th>
+                {{template "user-sort-th" .Cols.balance}}
+                {{template "user-sort-th" .Cols.created}}
                 <th>Status</th>
                 <th>Aktiv</th>
                 <th>Limit-Override</th>
@@ -16,12 +19,24 @@
         <tbody>
             {{range .Users}}
             {{template "user-row" (map "User" . "CurrentUserID" $currentUserID)}}
+            {{else}}
+            <tr><td colspan="8" class="text-center text-base-content/50">Keine Nutzer gefunden</td></tr>
             {{end}}
         </tbody>
     </table>
 
     {{if gt .TotalPages 1}}
-    {{template "pagination" (map "Page" .Page "TotalPages" .TotalPages "Target" "#user-list" "BaseURL" "/admin/users")}}
+    {{template "admin-pagination" (map "Page" .Page "TotalPages" .TotalPages "Target" "#user-list" "BaseURL" "/admin/users" "Query" .Query)}}
     {{end}}
 </div>
+{{end}}
+
+{{define "user-sort-th"}}
+<th {{if .Active}}aria-sort="{{if eq .Current "desc"}}descending{{else}}ascending{{end}}"{{end}} {{if .Right}}class="text-right"{{end}}>
+    <button type="button" class="btn btn-ghost btn-xs"
+        hx-get="{{.URL}}" hx-target="#user-list" hx-push-url="true"
+        aria-label="Nach {{.Label}} sortieren">
+        {{.Label}}{{if .Active}} {{if eq .Current "desc"}}▼{{else}}▲{{end}}{{end}}
+    </button>
+</th>
 {{end}}

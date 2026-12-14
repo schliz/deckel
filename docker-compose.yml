@@ -9,18 +9,21 @@ services:
       DECKEL_DEV_MODE: "false"
       DECKEL_ADMIN_GROUP: ${APP_ADMIN_GROUP:-"role:admin"}
       DECKEL_KIOSK_GROUP: ${DECKEL_KIOSK_GROUP:-"role:kiosk"}
-      DECKEL_STATIC_DIR: "/app/static"
-      DECKEL_TEMPLATE_DIR: "/app/templates"
+      DECKEL_TRUSTED_PROXY_SECRET: ${DECKEL_TRUSTED_PROXY_SECRET:?Set DECKEL_TRUSTED_PROXY_SECRET (shared with oauth2-proxy)}
       DECKEL_ORGANIZATION: ${DECKEL_ORGANIZATION:-K4-Bar}
       DECKEL_APP_NAME: ${DECKEL_APP_NAME:-Deckel}
       POSTGRES_USERNAME: ${POSTGRES_USERNAME:-deckel}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DATABASE: ${POSTGRES_DATABASE:-deckel}
+    # The app does not write to disk once PLATFORM's go:embed change is merged.
+    read_only: true
+    tmpfs:
+      - /tmp
     depends_on:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/healthz"]
+      test: ["CMD", "/deckel", "healthcheck"]
       interval: 10s
       timeout: 5s
       retries: 3
@@ -41,30 +44,32 @@ services:
       retries: 5
       start_period: 5s
 
-  # oauth2-proxy: Reverse proxy for authentication
-  # In production, oauth2-proxy sits in front of the app and forwards
-  # authenticated user information via HTTP headers:
-  #   - X-Forwarded-User: the authenticated user's email
-  #   - X-Forwarded-Groups: comma-separated list of groups
-  #   - X-Forwarded-Preferred-Username: display name
-  # Example configuration (adjust for your OAuth provider):
+  # oauth2-proxy: reverse proxy for authentication.
+  # Configured through deploy/oauth2-proxy/alpha.yml (alpha config), which
+  # injects the identity headers the app reads (X-Forwarded-User/-Email/-Groups/
+  # -Preferred-Username/-Access-Token) plus the shared secret X-Proxy-Auth.
+  # The PROXY_* variables below are substituted into that file. They must not
+  # be named OAUTH2_PROXY_*: oauth2-proxy would read those as legacy options,
+  # which are rejected together with --alpha-config.
   oauth2_proxy:
-    image: quay.io/oauth2-proxy/oauth2-proxy:v7.7.1
+    image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
+    command:
+      - --alpha-config=/etc/oauth2-proxy/alpha.yml
+    volumes:
+      - ./deploy/oauth2-proxy/alpha.yml:/etc/oauth2-proxy/alpha.yml:ro
     environment:
-      OAUTH2_PROXY_PROVIDER: ${OAUTH2_PROXY_PROVIDER:?OAuth2 Proxy must be set up}
-      OAUTH2_PROXY_CLIENT_ID: ${OAUTH2_PROXY_CLIENT_ID:?OAuth2 Proxy must be set up}
-      OAUTH2_PROXY_CLIENT_SECRET: ${OAUTH2_PROXY_CLIENT_SECRET?OAuth2 Proxy must be set up}
-      OAUTH2_PROXY_OIDC_ISSUER_URL: ${OAUTH2_PROXY_OIDC_ISSUER_URL:?OAuth2 Proxy must be set up}
+      PROXY_PROVIDER: ${OAUTH2_PROXY_PROVIDER:?OAuth2 Proxy must be set up}
+      PROXY_CLIENT_ID: ${OAUTH2_PROXY_CLIENT_ID:?OAuth2 Proxy must be set up}
+      PROXY_CLIENT_SECRET: ${OAUTH2_PROXY_CLIENT_SECRET:?OAuth2 Proxy must be set up}
+      PROXY_OIDC_ISSUER_URL: ${OAUTH2_PROXY_OIDC_ISSUER_URL:?OAuth2 Proxy must be set up}
+      PROXY_BACKEND_LOGOUT_URL: ${OAUTH2_PROXY_BACKEND_LOGOUT_URL:?OAuth2 Proxy must be set up}
+      PROXY_UPSTREAM: http://${X_SERVICE_NAME_APP}:8080
+      PROXY_TRUSTED_SECRET: ${DECKEL_TRUSTED_PROXY_SECRET:?Set DECKEL_TRUSTED_PROXY_SECRET (shared with the app)}
       OAUTH2_PROXY_COOKIE_SECRET: ${OAUTH2_PROXY_COOKIE_SECRET:?OAuth2 Proxy cookie secret must be set}
-      OAUTH2_PROXY_BACKEND_LOGOUT_URL: ${OAUTH2_PROXY_BACKEND_LOGOUT_URL:?OAuth2 Proxy must be set up}
-      OAUTH2_PROXY_UPSTREAMS: http://${X_SERVICE_NAME_APP}:8080
-      OAUTH2_PROXY_HTTP_ADDRESS: 0.0.0.0:4180
-      OAUTH2_PROXY_PASS_USER_HEADERS: "true"
-      OAUTH2_PROXY_PASS_ACCESS_TOKEN: "true"
-      OAUTH2_PROXY_SET_XAUTHREQUEST: "true"
       OAUTH2_PROXY_EMAIL_DOMAINS: "*"
       OAUTH2_PROXY_SKIP_PROVIDER_BUTTON: "true"
-      OAUTH2_PROXY_SKIP_AUTH_ROUTES: "GET=^/(static/|sw\\.js$|static/icons/\\.png$|static/screenshots\\.png$|manifest\\.json$|favicon\\.ico$|healthz$)"
+      # Anchored, GET only. "$$" is compose escaping for a literal "$".
+      OAUTH2_PROXY_SKIP_AUTH_ROUTES: 'GET=^/static/,GET=^/sw\.js$$,GET=^/manifest\.json$$,GET=^/favicon\.ico$$,GET=^/healthz$$'
 
 volumes:
   pgdata:

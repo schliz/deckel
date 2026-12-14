@@ -1,0 +1,41 @@
+{{define "audit-list"}}
+<div class="overflow-x-auto">
+    <table class="table table-zebra w-full">
+        <thead>
+            <tr>
+                <th>Zeit</th>
+                <th>Akteur</th>
+                <th>Aktion</th>
+                <th>Ziel</th>
+                <th>Details</th>
+            </tr>
+        </thead>
+        <tbody>
+            {{range .Rows}}
+            <tr>
+                <td class="whitespace-nowrap">{{formatTime .Event.CreatedAt}}</td>
+                <td>{{.Event.ActorEmail}}</td>
+                <td>{{.ActionLabel}}</td>
+                <td class="whitespace-nowrap">{{.Target}}</td>
+                <td>
+                    {{if .Details}}
+                    <dl class="grid grid-cols-[auto_1fr] gap-x-3 text-xs">
+                        {{range .Details}}
+                        <dt class="font-semibold">{{.Key}}</dt>
+                        <dd class="break-all">{{.Value}}</dd>
+                        {{end}}
+                    </dl>
+                    {{else}}–{{end}}
+                </td>
+            </tr>
+            {{else}}
+            <tr><td colspan="5" class="text-center text-base-content/50">Keine Einträge</td></tr>
+            {{end}}
+        </tbody>
+    </table>
+
+    {{if gt .TotalPages 1}}
+    {{template "admin-pagination" (map "Page" .Page "TotalPages" .TotalPages "Target" "#audit-list" "BaseURL" "/admin/audit" "Query" .Query)}}
+    {{end}}
+</div>
+{{end}}

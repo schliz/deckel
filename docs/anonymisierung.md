@@ -18,9 +18,18 @@ Beim Anonymisieren einer Transaktion werden ausschließlich die beiden personenb
 - `transactions.created_by_user_id` → `NULL`
 - `transactions.anonymized_at` wird auf den Zeitpunkt des Laufs gesetzt (Nachweis, wann anonymisiert wurde)
 
-Alle Buchungsdaten bleiben unverändert erhalten: Betrag (`amount`), Artikel (`item_title`), Menge (`quantity`), Einzelpreis (`unit_price`), Typ (`type`), Buchungsdatum (`created_at`) und Beschreibung (`description`). Die Zeile bleibt in Statistiken (`internal/store/stats.go`) und im GoBD-Sinn vollständig nachvollziehbar — nur ohne erkennbare Person.
+Alle Buchungsdaten bleiben unverändert erhalten: Betrag (`amount`), Artikel (`item_title`), Menge (`quantity`), Einzelpreis (`unit_price`), Typ (`type`), Buchungsdatum (`created_at`) und standardmäßig auch die Beschreibung (`description`; siehe nächster Abschnitt). Die Zeile bleibt in Statistiken (`internal/store/stats.go`) und im GoBD-Sinn vollständig nachvollziehbar — nur ohne erkennbare Person.
 
 Ein `CHECK`-Constraint (`transactions_user_or_anonymized`) stellt sicher, dass `user_id` ausschließlich über den Anonymisierungspfad `NULL` werden kann (nie über einen anderen Codepfad).
+
+## Freitexte entfernen (optional)
+
+Freitexte (z. B. der Verwendungszweck einer Einzahlung oder Eigenbuchung) können personenbezogene Daten enthalten, obwohl die Zuordnung zum Konto entfällt. Der Admin-Schalter "Freitexte bei Anonymisierung entfernen" (`settings.anonymize_descriptions`, Standard: aus, Einstellungen → Datenschutz) steuert, wie damit umgegangen wird:
+
+- **Aus (Standard):** `description` bleibt erhalten. Der Buchungstext steht für die Aufbewahrung nach GoBD zur Verfügung.
+- **An:** Beim Anonymisieren wird `description` der betroffenen Zeilen zusätzlich durch einen neutralen Text je Typ ersetzt: Eigenbuchung → "Eigenbuchung (anonymisiert)", Einzahlung → "Einzahlung (anonymisiert)", Storno → "Storno (anonymisiert)". Bestellungen behalten ihre Beschreibung, denn der Artikel steht in `item_title` und ist nicht personenbezogen.
+
+Betrag, Typ, Datum, `item_title` und Storno-Verknüpfungen bleiben in beiden Fällen unverändert; Salden ändern sich nicht (der Saldo-Trigger reagiert nur auf Betrag und Benutzer). Die Option gilt für den manuellen und den automatischen Lauf gleichermaßen. Die Vorschau im Bestätigungsdialog nennt, ob Freitexte entfernt werden, und der Audit-Eintrag `anonymization.run` enthält `scrub_descriptions`. Bereits anonymisierte Zeilen werden nicht rückwirkend bereinigt: Die Option wirkt nur auf Zeilen, die im jeweiligen Lauf anonymisiert werden.
 
 ## Saldo-Erhalt
 

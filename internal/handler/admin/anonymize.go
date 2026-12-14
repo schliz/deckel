@@ -1,9 +1,12 @@
 package admin
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/http"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/schliz/deckel/internal/auth"
 	"github.com/schliz/deckel/internal/handler"
@@ -32,12 +35,19 @@ func (h *Handler) AnonymizeModal(w http.ResponseWriter, r *http.Request) error {
 		return fmt.Errorf("anonymize modal: preview: %w", err)
 	}
 
+	message := fmt.Sprintf(
+		"%d Transaktionen von %d Nutzern (älter als %d Monate, Stichtag %s) anonymisieren? Buchungsdaten bleiben erhalten, der Personenbezug wird entfernt.",
+		txCount, userCount, settings.AnonymizeAfterMonths, cutoff.Format("02.01.2006"),
+	)
+	if settings.AnonymizeDescriptions {
+		message += " Freitexte (Beschreibungen) dieser Buchungen werden ebenfalls entfernt."
+	} else {
+		message += " Freitexte (Beschreibungen) bleiben erhalten."
+	}
+
 	data := map[string]any{
-		"Title": "Anonymisierung",
-		"Message": fmt.Sprintf(
-			"%d Transaktionen von %d Nutzern (älter als %d Monate, Stichtag %s) anonymisieren? Buchungsdaten bleiben erhalten, der Personenbezug wird entfernt.",
-			txCount, userCount, settings.AnonymizeAfterMonths, cutoff.Format("02.01.2006"),
-		),
+		"Title":     "Anonymisierung",
+		"Message":   message,
 		"PostURL":   "/admin/settings/anonymize",
 		"CSRFToken": middleware.CSRFTokenFromContext(ctx),
 		"Count":     txCount,
@@ -60,7 +70,16 @@ func (h *Handler) RunAnonymization(w http.ResponseWriter, r *http.Request) error
 		return fmt.Errorf("run anonymization: get settings: %w", err)
 	}
 
-	result, err := anonymize.Run(ctx, h.Store, settings.AnonymizeAfterMonths, reqUser.Email)
+	result, err := anonymize.RunWithHook(ctx, h.Store, settings.AnonymizeAfterMonths, reqUser.Email, settings.AnonymizeDescriptions,
+		func(ctx context.Context, tx pgx.Tx, res *anonymize.Result) error {
+			return audit(ctx, tx, reqUser, "anonymization.run", "", 0, map[string]any{
+				"transactions":       res.TransactionCount,
+				"users":              res.UserCount,
+				"cutoff":             res.Cutoff.Format("2006-01-02"),
+				"months":             settings.AnonymizeAfterMonths,
+				"scrub_descriptions": res.ScrubbedDescriptions,
+			})
+		})
 	if err != nil {
 		if errors.Is(err, anonymize.ErrDisabled) {
 			return &handler.ValidationError{Message: "Anonymisierung ist deaktiviert"}
@@ -73,6 +92,7 @@ func (h *Handler) RunAnonymization(w http.ResponseWriter, r *http.Request) error
 		msg = "Keine Transaktionen zur Anonymisierung fällig"
 	}
 
+	handler.Trigger(w, handler.EventCloseModal)
 	h.Renderer.Fragment(w, r, "toast", map[string]string{
 		"Type":    "success",
 		"Message": msg,

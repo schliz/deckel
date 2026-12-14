@@ -1,0 +1,3 @@
+{{define "admin-user-balance"}}
+<span id="admin-user-balance"{{if .OOB}} hx-swap-oob="true"{{end}} class="tabular-nums whitespace-nowrap {{if lt .Balance 0}}text-error{{else}}text-success{{end}}">{{formatCents .Balance}}</span>
+{{end}}

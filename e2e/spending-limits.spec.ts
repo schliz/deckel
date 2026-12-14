@@ -39,8 +39,8 @@ async function toggleSpendingLimitExemption(ctx: BrowserContext, baseURL: string
   const page = await ctx.newPage();
   await page.goto(`${baseURL}/admin/users`);
   const row = page.locator('tr', { hasText: userName });
-  // The spending limit toggle is in the 6th column (index 5)
-  const toggle = row.locator('td').nth(5).locator('input[type="checkbox"]');
+  // The spending limit override is the warning-coloured toggle
+  const toggle = row.locator('.toggle-warning');
   await toggle.click();
   // Confirm in modal
   const modal = page.locator('#modal');
@@ -69,7 +69,7 @@ test.describe('Spending Limits', () => {
     await expect(page.locator('.alert-error')).toContainText('Ausgabelimit');
 
     // Items should show "Bitte erst einzahlen" badge instead of price
-    const bierRow = page.locator('li.list-row', { hasText: 'Bier' });
+    const bierRow = page.locator('#menu-categories li.list-row', { hasText: 'Bier' });
     await expect(bierRow.locator('.badge-warning')).toContainText('Bitte erst einzahlen');
 
     // Eigene Buchung should also be blocked
@@ -97,7 +97,7 @@ test.describe('Spending Limits', () => {
     await expect(page.locator('.alert-error')).not.toBeVisible();
 
     // Order should succeed
-    const bierRow = page.locator('li.list-row', { hasText: 'Bier' });
+    const bierRow = page.locator('#menu-categories li.list-row', { hasText: 'Bier' });
     await bierRow.click();
 
     const modal = page.locator('#modal');
@@ -106,7 +106,7 @@ test.describe('Spending Limits', () => {
 
     // Should see success overlay
     await expect(modal.locator('.modal-open')).toBeVisible();
-    await modal.locator('.btn.btn-outline.btn-lg').click();
+    await modal.locator('button', { hasText: 'OK' }).click();
 
     // Restore: re-enable limit for user, restore settings
     await toggleSpendingLimitExemption(admin, baseURL, 'Test User');
@@ -125,7 +125,7 @@ test.describe('Spending Limits', () => {
 
     // Order — user has negative balance, so warning should appear
     await page.goto('/');
-    const bierRow = page.locator('li.list-row', { hasText: 'Bier' });
+    const bierRow = page.locator('#menu-categories li.list-row', { hasText: 'Bier' });
     await bierRow.click();
 
     const modal = page.locator('#modal');
@@ -136,7 +136,7 @@ test.describe('Spending Limits', () => {
     await expect(page.getByText('bald einzahlen')).toBeVisible();
 
     // Dismiss
-    await modal.locator('.btn.btn-outline.btn-lg').click();
+    await modal.locator('button', { hasText: 'OK' }).click();
 
     // Restore warning limit and spending limit
     await setWarningLimit(admin, baseURL, '-10');

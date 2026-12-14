@@ -1,0 +1,21 @@
+{{define "booking-notices"}}
+<div id="booking-notices">
+{{if .Notices}}
+<div class="alert alert-info alert-vertical sm:alert-horizontal mb-6" role="region" aria-labelledby="booking-notices-title">
+    <div class="w-full">
+        <h2 id="booking-notices-title" class="font-semibold">Neue Buchungen auf deinem Deckel</h2>
+        <ul class="mt-2 space-y-1 text-sm">
+            {{range .Notices}}
+            <li class="flex flex-wrap justify-between gap-x-4">
+                <span>{{.Title}} <span class="opacity-70">— {{.Who}}, {{.Time}}</span></span>
+                <span class="tabular-nums whitespace-nowrap">{{.Amount}}</span>
+            </li>
+            {{end}}
+        </ul>
+    </div>
+    <button type="button" class="btn btn-sm" id="booking-notices-seen"
+        hx-post="/notifications/seen" hx-target="#booking-notices" hx-swap="outerHTML" hx-disabled-elt="this">Gesehen</button>
+</div>
+{{end}}
+</div>
+{{end}}

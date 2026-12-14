@@ -3,29 +3,29 @@ package admin
 import (
 	"crypto/rand"
 	"encoding/csv"
+	"encoding/json"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
 	"github.com/schliz/deckel/internal/auth"
 	"github.com/schliz/deckel/internal/handler"
+	"github.com/schliz/deckel/internal/ledger"
 	"github.com/schliz/deckel/internal/middleware"
 	"github.com/schliz/deckel/internal/model"
+	"github.com/schliz/deckel/internal/money"
 	"github.com/schliz/deckel/internal/store"
 )
 
-// MenuBatchSession holds the parsed diff between upload and apply.
+// MenuBatchSession holds the parsed diff between upload and apply. It is
+// persisted as JSON in menu_batch_sessions (30 minutes, one use).
 type MenuBatchSession struct {
-	Token     string
-	CreatedAt time.Time
-	Changes   []ItemChange
-	Warnings  []string
+	Changes  []ItemChange
+	Warnings []string
 }
 
 // ItemChange describes a single item's old vs new values.
@@ -154,8 +154,8 @@ func (h *Handler) MenuBatchExport(w http.ResponseWriter, r *http.Request) error 
 			strconv.FormatInt(item.ID, 10),
 			catName,
 			item.Name,
-			handler.FormatEuroCentsExport(item.PriceBarteamer),
-			handler.FormatEuroCentsExport(item.PriceHelfer),
+			money.FormatPlain(item.PriceBarteamer),
+			money.FormatPlain(item.PriceHelfer),
 		})
 	}
 
@@ -168,8 +168,7 @@ func (h *Handler) MenuBatchUpload(w http.ResponseWriter, r *http.Request) error 
 	ctx := r.Context()
 	db := h.Store.DB()
 
-	// Clean up expired sessions.
-	h.cleanupMenuBatchSessions()
+	user := auth.UserFromContext(ctx)
 
 	if err := r.ParseMultipartForm(1 << 20); err != nil {
 		return &handler.ValidationError{Message: "Datei zu groß (max. 1 MB)"}
@@ -235,23 +234,14 @@ func (h *Handler) MenuBatchUpload(w http.ResponseWriter, r *http.Request) error 
 			continue
 		}
 
-		priceBarteamer, err := parseMenuBatchPrice(row[3])
-		if err != nil {
-			warnings = append(warnings, fmt.Sprintf("Zeile %d: Ungültiger Preis '%s'", lineNum, strings.TrimSpace(row[3])))
+		priceBarteamer, warn := parseMenuBatchPrice(row[3])
+		if warn != "" {
+			warnings = append(warnings, fmt.Sprintf("Zeile %d: %s", lineNum, warn))
 			continue
 		}
-		if priceBarteamer <= 0 {
-			warnings = append(warnings, fmt.Sprintf("Zeile %d: Preis muss größer als 0 sein", lineNum))
-			continue
-		}
-
-		priceHelfer, err := parseMenuBatchPrice(row[4])
-		if err != nil {
-			warnings = append(warnings, fmt.Sprintf("Zeile %d: Ungültiger Preis '%s'", lineNum, strings.TrimSpace(row[4])))
-			continue
-		}
-		if priceHelfer <= 0 {
-			warnings = append(warnings, fmt.Sprintf("Zeile %d: Preis muss größer als 0 sein", lineNum))
+		priceHelfer, warn := parseMenuBatchPrice(row[4])
+		if warn != "" {
+			warnings = append(warnings, fmt.Sprintf("Zeile %d: %s", lineNum, warn))
 			continue
 		}
 
@@ -297,13 +287,13 @@ func (h *Handler) MenuBatchUpload(w http.ResponseWriter, r *http.Request) error 
 	}
 	token := fmt.Sprintf("%x", tokenBytes)
 
-	session := &MenuBatchSession{
-		Token:     token,
-		CreatedAt: time.Now(),
-		Changes:   changes,
-		Warnings:  warnings,
+	payload, err := json.Marshal(MenuBatchSession{Changes: changes, Warnings: warnings})
+	if err != nil {
+		return fmt.Errorf("menu batch upload: encode session: %w", err)
 	}
-	h.MenuBatchSessions.Store(token, session)
+	if err := store.SaveMenuBatchSession(ctx, db, token, user.ID, payload); err != nil {
+		return fmt.Errorf("menu batch upload: %w", err)
+	}
 
 	data := MenuBatchDiffData{
 		SessionToken: token,
@@ -316,90 +306,99 @@ func (h *Handler) MenuBatchUpload(w http.ResponseWriter, r *http.Request) error 
 	return nil
 }
 
-// MenuBatchApply applies the changes from a menu batch upload session.
+// batchApplyError is an apply failure whose message is meant for the admin.
+type batchApplyError struct{ msg string }
+
+func (e *batchApplyError) Error() string { return e.msg }
+
+// MenuBatchApply applies the changes from a menu batch upload session. The
+// session is consumed inside the same transaction as the updates, so a failed
+// apply leaves it available.
 func (h *Handler) MenuBatchApply(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
+	user := auth.UserFromContext(ctx)
 
 	token := r.FormValue("session_token")
-	val, ok := h.MenuBatchSessions.LoadAndDelete(token)
-	if !ok {
-		return &handler.ValidationError{Message: "Sitzung abgelaufen. Bitte erneut hochladen."}
-	}
-
-	session := val.(*MenuBatchSession)
-
-	// Check session age.
-	if time.Since(session.CreatedAt) > 30*time.Minute {
-		return &handler.ValidationError{Message: "Sitzung abgelaufen. Bitte erneut hochladen."}
-	}
-
-	if len(session.Changes) == 0 {
-		data := MenuBatchResultData{
-			Success:      true,
-			UpdatedCount: 0,
-		}
-		h.Renderer.Fragment(w, r, "menu-batch-apply-result", data)
-		return nil
-	}
 
 	var updatedCount int
 	err := h.Store.WithTx(ctx, func(tx pgx.Tx) error {
+		payload, err := store.TakeMenuBatchSession(ctx, tx, token, user.ID)
+		if err != nil {
+			return err
+		}
+		var session MenuBatchSession
+		if err := json.Unmarshal(payload, &session); err != nil {
+			return fmt.Errorf("decode menu batch session: %w", err)
+		}
+		if len(session.Changes) == 0 {
+			return nil
+		}
+
 		for _, change := range session.Changes {
 			// Verify item still exists and is not deleted.
 			item, err := store.GetItem(ctx, tx, change.ItemID)
 			if err != nil {
-				return fmt.Errorf("Artikel ID %d nicht mehr gefunden", change.ItemID)
+				if errors.Is(err, store.ErrNotFound) {
+					return &batchApplyError{fmt.Sprintf("Artikel ID %d nicht mehr gefunden", change.ItemID)}
+				}
+				return err
 			}
 			if item.DeletedAt != nil {
-				return fmt.Errorf("Artikel '%s' (ID %d) wurde zwischenzeitlich gelöscht", item.Name, change.ItemID)
+				return &batchApplyError{fmt.Sprintf("Artikel '%s' (ID %d) wurde zwischenzeitlich gelöscht", item.Name, change.ItemID)}
 			}
-
 			if err := store.UpdateItem(ctx, tx, change.ItemID, change.NewName, change.NewPriceBarteamer, change.NewPriceHelfer); err != nil {
-				return fmt.Errorf("Fehler beim Aktualisieren von '%s': %w", change.NewName, err)
+				return fmt.Errorf("update item %d: %w", change.ItemID, err)
 			}
 			updatedCount++
 		}
-		return nil
+		return audit(ctx, tx, user, "menu_batch.apply", "", 0, map[string]any{
+			"updated": updatedCount,
+			"items":   batchAuditItems(session.Changes),
+		})
 	})
-
 	if err != nil {
-		data := MenuBatchResultData{
-			Success:      false,
-			ErrorMessage: err.Error(),
+		var be *batchApplyError
+		switch {
+		case errors.Is(err, store.ErrNotFound):
+			return &handler.ValidationError{Message: "Sitzung abgelaufen. Bitte erneut hochladen."}
+		case errors.As(err, &be):
+			h.Renderer.Fragment(w, r, "menu-batch-apply-result", MenuBatchResultData{ErrorMessage: be.msg})
+			return nil
 		}
-		h.Renderer.Fragment(w, r, "menu-batch-apply-result", data)
-		return nil
+		return fmt.Errorf("menu batch apply: %w", err)
 	}
 
-	data := MenuBatchResultData{
-		Success:      true,
-		UpdatedCount: updatedCount,
-	}
-	h.Renderer.Fragment(w, r, "menu-batch-apply-result", data)
+	h.Renderer.Fragment(w, r, "menu-batch-apply-result", MenuBatchResultData{Success: true, UpdatedCount: updatedCount})
 	return nil
 }
 
-// parseMenuBatchPrice parses a German-locale price string like "1,50" into cents (150).
-func parseMenuBatchPrice(s string) (int64, error) {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return 0, fmt.Errorf("empty price")
+// batchAuditItems summarizes the changed items for the audit log.
+func batchAuditItems(changes []ItemChange) []map[string]any {
+	out := make([]map[string]any, 0, len(changes))
+	for _, c := range changes {
+		out = append(out, map[string]any{
+			"id":                    c.ItemID,
+			"old_name":              c.OldName,
+			"new_name":              c.NewName,
+			"price_barteamer_cents": c.NewPriceBarteamer,
+			"price_helfer_cents":    c.NewPriceHelfer,
+		})
 	}
-	s = handler.NormalizeDecimal(s)
-	f, err := strconv.ParseFloat(s, 64)
-	if err != nil {
-		return 0, err
-	}
-	return int64(math.Round(f * 100)), nil
+	return out
 }
 
-// cleanupMenuBatchSessions removes sessions older than 30 minutes.
-func (h *Handler) cleanupMenuBatchSessions() {
-	h.MenuBatchSessions.Range(func(key, value any) bool {
-		session := value.(*MenuBatchSession)
-		if time.Since(session.CreatedAt) > 30*time.Minute {
-			h.MenuBatchSessions.Delete(key)
-		}
-		return true
-	})
+// parseMenuBatchPrice parses a German-locale price cell like "1,50" into cents.
+// On failure it returns a warning text for the preview.
+func parseMenuBatchPrice(s string) (int64, string) {
+	s = strings.TrimSpace(s)
+	cents, err := money.ParseEuro(s, ledger.MaxPriceCents)
+	switch {
+	case errors.Is(err, money.ErrAmbiguous), errors.Is(err, money.ErrTooLarge):
+		return 0, fmt.Sprintf("Ungültiger Preis '%s' (%s)", s, err.Error())
+	case err != nil:
+		return 0, fmt.Sprintf("Ungültiger Preis '%s'", s)
+	case cents <= 0:
+		return 0, "Preis muss größer als 0 sein"
+	}
+	return cents, ""
 }

@@ -1,46 +1,39 @@
 {{define "edit-item-modal"}}
-<div class="modal modal-open" onclick="if(event.target===this){this.parentElement.style.display='none';this.remove();}">
-    <div class="modal-box max-w-sm">
-        <h3 class="font-bold text-lg">Artikel bearbeiten</h3>
+<dialog class="modal" aria-labelledby="edit-item-title">
+    <div class="modal-box sm:max-w-sm">
+        <h3 id="edit-item-title" class="font-bold text-lg">Artikel bearbeiten</h3>
 
-        <div class="py-4">
-            <fieldset class="fieldset mb-4">
-                <label class="label">Name *</label>
-                <input type="text" id="edit-item-name" value="{{.Item.Name}}"
-                    class="input w-full" required>
-            </fieldset>
+        <form hx-post="/admin/items/{{.Item.ID}}/update"
+              hx-target="#admin-category-list"
+              hx-swap="innerHTML"
+              hx-disabled-elt="find button[type=submit]"
+              data-close-on-success>
+            <div class="py-4">
+                <fieldset class="fieldset mb-4">
+                    <label class="label" for="edit-item-name">Name *</label>
+                    <input type="text" id="edit-item-name" name="name" value="{{.Item.Name}}"
+                        class="input w-full" required maxlength="255">
+                </fieldset>
 
-            <fieldset class="fieldset mb-4">
-                <label class="label">Barteamer-Preis (EUR) *</label>
-                <input type="text" inputmode="decimal" id="edit-item-price-barteamer" pattern="[0-9]+([,.][0-9]{1,2})?"
-                    value="{{centsToEuros .Item.PriceBarteamer}}" class="input w-full" required>
-            </fieldset>
+                <fieldset class="fieldset mb-4">
+                    <label class="label" for="edit-item-price-barteamer">Barteamer-Preis (€) *</label>
+                    <input type="text" inputmode="decimal" id="edit-item-price-barteamer" name="price_barteamer" pattern="[0-9]+([,.][0-9]{1,2})?"
+                        value="{{centsToEuros .Item.PriceBarteamer}}" class="input w-full" required>
+                </fieldset>
 
-            <fieldset class="fieldset mb-4">
-                <label class="label">Helfer-Preis (EUR) *</label>
-                <input type="text" inputmode="decimal" id="edit-item-price-helfer" pattern="[0-9]+([,.][0-9]{1,2})?"
-                    value="{{centsToEuros .Item.PriceHelfer}}" class="input w-full" required>
-            </fieldset>
-        </div>
+                <fieldset class="fieldset mb-4">
+                    <label class="label" for="edit-item-price-helfer">Helfer-Preis (€) *</label>
+                    <input type="text" inputmode="decimal" id="edit-item-price-helfer" name="price_helfer" pattern="[0-9]+([,.][0-9]{1,2})?"
+                        value="{{centsToEuros .Item.PriceHelfer}}" class="input w-full" required>
+                </fieldset>
+            </div>
 
-        <div class="modal-action">
-            <button class="btn btn-ghost" onclick="this.closest('.modal').parentElement.style.display='none';this.closest('.modal').remove();">Abbrechen</button>
-            <button class="btn btn-primary"
-                hx-post="/admin/items/{{.Item.ID}}/update"
-                hx-vals='js:{"name": document.getElementById("edit-item-name").value, "price_barteamer": document.getElementById("edit-item-price-barteamer").value, "price_helfer": document.getElementById("edit-item-price-helfer").value}'
-                hx-target="#admin-category-list"
-                hx-swap="innerHTML"
-                hx-headers='{"X-CSRF-Token": "{{.CSRFToken}}"}'
-                hx-on::after-request="if(event.detail.successful){var m=document.getElementById('modal');m.innerHTML='';m.style.display='none';}">
-                Speichern
-            </button>
-        </div>
+            <div class="modal-action">
+                <button type="button" class="btn btn-ghost" data-close-modal>Abbrechen</button>
+                <button type="submit" class="btn btn-primary">Speichern</button>
+            </div>
+        </form>
     </div>
-</div>
-
-<script>
-(function() {
-    document.getElementById('modal').style.display = '';
-})();
-</script>
+    <form method="dialog" class="modal-backdrop"><button type="submit" tabindex="-1" aria-label="Dialog schließen">close</button></form>
+</dialog>
 {{end}}

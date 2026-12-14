@@ -16,15 +16,15 @@ test.describe('Admin Kiosk User Management', () => {
     await expect(balanceCell).toContainText('—');
 
     // Barteamer column should show "—"
-    const barteamerCell = kioskRow.locator('td').nth(3);
+    const barteamerCell = kioskRow.locator('td').nth(4);
     await expect(barteamerCell).toContainText('—');
 
     // Limit-Override column should show "—"
-    const limitCell = kioskRow.locator('td').nth(5);
+    const limitCell = kioskRow.locator('td').nth(6);
     await expect(limitCell).toContainText('—');
 
     // Actions column should show "—" (no deposit button)
-    const actionsCell = kioskRow.locator('td').nth(6);
+    const actionsCell = kioskRow.locator('td').nth(7);
     await expect(actionsCell).toContainText('—');
   });
 

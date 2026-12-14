@@ -1,15 +1,15 @@
 {{define "pagination"}}
 <div class="flex justify-center mt-6">
-    <div class="join">
+    <nav class="join" aria-label="Seitennavigation">
         {{$target := .Target}}
         {{$baseURL := .BaseURL}}
         {{if gt .Page 1}}
         <button class="join-item btn btn-sm"
             hx-get="{{$baseURL}}?page={{sub .Page 1}}"
             hx-target="{{$target}}"
-            hx-push-url="true">«</button>
+            hx-push-url="true" aria-label="Vorherige Seite">«</button>
         {{else}}
-        <button class="join-item btn btn-sm btn-disabled">«</button>
+        <button class="join-item btn btn-sm btn-disabled" disabled aria-label="Vorherige Seite">«</button>
         {{end}}
 
         {{$current := .Page}}
@@ -17,7 +17,7 @@
         {{range seq $total}}
             {{$p := add . 1}}
             {{if eq $p $current}}
-            <button class="join-item btn btn-sm btn-active">{{$p}}</button>
+            <button class="join-item btn btn-sm btn-active" aria-current="page">{{$p}}</button>
             {{else if or (le $p 2) (ge $p (sub $total 1)) (and (ge $p (sub $current 1)) (le $p (add $current 1)))}}
             <button class="join-item btn btn-sm"
                 hx-get="{{$baseURL}}?page={{$p}}"
@@ -32,10 +32,10 @@
         <button class="join-item btn btn-sm"
             hx-get="{{$baseURL}}?page={{add .Page 1}}"
             hx-target="{{$target}}"
-            hx-push-url="true">»</button>
+            hx-push-url="true" aria-label="Nächste Seite">»</button>
         {{else}}
-        <button class="join-item btn btn-sm btn-disabled">»</button>
+        <button class="join-item btn btn-sm btn-disabled" disabled aria-label="Nächste Seite">»</button>
         {{end}}
-    </div>
+    </nav>
 </div>
 {{end}}

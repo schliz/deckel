@@ -10,7 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/schliz/deckel/internal/auth"
 	"github.com/schliz/deckel/internal/handler"
@@ -29,21 +33,100 @@ type AdminUsersPageData struct {
 	Page              int
 	TotalPages        int
 	LowBalanceWarning bool
+
+	// Search/filter/sort state. Query is the URL-encoded state without the
+	// page number, for building pagination links.
+	Search  string
+	Filter  string
+	Sort    string
+	Dir     string
+	Query   string
+	Filters []userFilterOption
+	Cols    map[string]sortColumn
 }
 
-// rejectKioskTarget returns a ForbiddenError if the target user is a kiosk account.
-func rejectKioskTarget(ctx context.Context, db store.DBTX, id int64) error {
-	u, err := store.GetUserWithBalance(ctx, db, id)
-	if err != nil {
-		if errors.Is(err, store.ErrNotFound) {
-			return &handler.NotFoundError{Message: "Benutzer nicht gefunden"}
+type userFilterOption struct{ Value, Label string }
+
+// userFilterOptions lists the filters in display order.
+var userFilterOptions = []userFilterOption{
+	{store.UserFilterAll, "Alle"},
+	{store.UserFilterActive, "Aktiv"},
+	{store.UserFilterInactive, "Inaktiv"},
+	{store.UserFilterBarteamer, "Barteamer"},
+	{store.UserFilterNegative, "Im Minus"},
+	{store.UserFilterWarning, "Unter Warnlimit"},
+	{store.UserFilterKiosk, "Kiosk"},
+}
+
+// sortColumn is the view model of one sortable table header.
+type sortColumn struct {
+	Label   string
+	URL     string // link that sorts by this column
+	Active  bool   // currently sorted by this column
+	Current string // current direction (asc/desc) when Active
+	Right   bool
+}
+
+// userListParams are the whitelisted query parameters of the user list.
+type userListParams struct {
+	Search, Filter, Sort, Dir string
+}
+
+const maxSearchLen = 100
+
+// parseUserListParams reads and whitelists q, filter, sort and dir.
+func parseUserListParams(q url.Values) userListParams {
+	search := strings.TrimSpace(q.Get("q"))
+	if r := []rune(search); len(r) > maxSearchLen {
+		search = string(r[:maxSearchLen])
+	}
+	sort, dir := store.NormalizeUserSort(q.Get("sort"), q.Get("dir"))
+	return userListParams{
+		Search: search,
+		Filter: store.NormalizeUserFilter(q.Get("filter")),
+		Sort:   sort,
+		Dir:    dir,
+	}
+}
+
+// values encodes the state; defaults are omitted to keep URLs short.
+func (p userListParams) values() url.Values {
+	v := url.Values{}
+	if p.Search != "" {
+		v.Set("q", p.Search)
+	}
+	if p.Filter != store.UserFilterAll {
+		v.Set("filter", p.Filter)
+	}
+	if p.Sort != store.UserSortBalance || p.Dir != store.SortAsc {
+		v.Set("sort", p.Sort)
+		v.Set("dir", p.Dir)
+	}
+	return v
+}
+
+// sortColumns builds the header links: clicking the active column flips the
+// direction, any other column starts ascending.
+func (p userListParams) sortColumns() map[string]sortColumn {
+	col := func(key, label string, right bool) sortColumn {
+		next := store.SortAsc
+		active := p.Sort == key
+		if active && p.Dir == store.SortAsc {
+			next = store.SortDesc
 		}
-		return fmt.Errorf("check kiosk target: %w", err)
+		np := p
+		np.Sort, np.Dir = key, next
+		v := np.values()
+		// Always spell out sort/dir so that the default column can be flipped.
+		v.Set("sort", key)
+		v.Set("dir", next)
+		return sortColumn{Label: label, URL: "/admin/users?" + v.Encode(), Active: active, Current: p.Dir, Right: right}
 	}
-	if u.IsKiosk {
-		return &handler.ForbiddenError{Message: "Diese Aktion ist für Kiosk-Benutzer nicht verfügbar."}
+	return map[string]sortColumn{
+		store.UserSortName:    col(store.UserSortName, "Name", false),
+		store.UserSortBalance: col(store.UserSortBalance, "Guthaben", true),
+		store.UserSortCreated: col(store.UserSortCreated, "Erstellt", false),
 	}
-	return nil
 }
 
 // userRowData builds the template data map for a user-row fragment.
@@ -54,44 +137,41 @@ func userRowData(ub model.UserWithBalance, currentUserID int64) map[string]any {
 	}
 }
 
-// AdminUserList renders the paginated admin user list sorted by balance ascending.
+// isFragmentRequest reports whether to answer with the partial only. HTMX
+// history restores need the full page.
+func isFragmentRequest(r *http.Request) bool {
+	return handler.IsHTMX(r) && r.Header.Get("HX-History-Restore-Request") != "true"
+}
+
+// AdminUserList renders the paginated admin user list. Query parameters: q
+// (search in name/email), filter, sort (name|balance|created), dir
+// (asc|desc), page. Defaults to balance ascending.
 func (h *Handler) AdminUserList(w http.ResponseWriter, r *http.Request) error {
 	ctx := r.Context()
 	user := auth.UserFromContext(ctx)
 	db := h.Store.DB()
 
-	// Fetch settings for pagination size.
 	settings, err := store.GetSettings(ctx, db)
 	if err != nil {
 		return fmt.Errorf("admin user list: get settings: %w", err)
 	}
 
-	// Read page query param (default 1).
-	page := 1
-	if p := r.URL.Query().Get("page"); p != "" {
-		if parsed, err := strconv.Atoi(p); err == nil && parsed > 0 {
-			page = parsed
-		}
-	}
-
+	params := parseUserListParams(r.URL.Query())
 	limit := settings.PaginationSize
-	offset := (page - 1) * limit
 
-	// Fetch paginated users sorted by balance ascending.
-	users, total, err := store.ListUsersWithBalance(ctx, db, limit, offset)
+	users, pg, err := handler.ListPage(limit, handler.PageParam(r), func(limit, offset int) ([]model.UserWithBalance, int, error) {
+		return store.SearchUsersWithBalance(ctx, db, store.UserListQuery{
+			Search:       params.Search,
+			Filter:       params.Filter,
+			Sort:         params.Sort,
+			Dir:          params.Dir,
+			WarningLimit: settings.WarningLimit,
+			Limit:        limit,
+			Offset:       offset,
+		})
+	})
 	if err != nil {
 		return fmt.Errorf("admin user list: list users: %w", err)
-	}
-
-	// Compute total pages.
-	totalPages := 0
-	if total > 0 {
-		totalPages = (total + limit - 1) / limit
-	}
-
-	// Clamp page to valid range.
-	if page > totalPages && totalPages > 0 {
-		page = totalPages
 	}
 
 	data := AdminUsersPageData{
@@ -100,12 +180,19 @@ func (h *Handler) AdminUserList(w http.ResponseWriter, r *http.Request) error {
 		Settings:          settings,
 		CSRFToken:         middleware.CSRFTokenFromContext(ctx),
 		ActivePage:        "admin-users",
-		Page:              page,
-		TotalPages:        totalPages,
+		Page:              pg.Page,
+		TotalPages:        pg.TotalPages,
 		LowBalanceWarning: handler.IsLowBalance(user, settings),
+		Search:            params.Search,
+		Filter:            params.Filter,
+		Sort:              params.Sort,
+		Dir:               params.Dir,
+		Query:             params.values().Encode(),
+		Filters:           userFilterOptions,
+		Cols:              params.sortColumns(),
 	}
 
-	if handler.IsHTMX(r) {
+	if isFragmentRequest(r) {
 		h.Renderer.Fragment(w, r, "user-list", data)
 		return nil
 	}
@@ -114,100 +201,98 @@ func (h *Handler) AdminUserList(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// ToggleActive handles POST /admin/users/{id}/toggle-active.
-func (h *Handler) ToggleActive(w http.ResponseWriter, r *http.Request) error {
+// toggleSpec describes one boolean user flag toggle.
+type toggleSpec struct {
+	action      string // audit action
+	rejectKiosk bool
+	toggle      func(ctx context.Context, db store.DBTX, id int64) error
+	value       func(ub *model.UserWithBalance) bool
+	message     func(ub *model.UserWithBalance) string
+}
+
+// toggleUser runs a flag toggle and its audit event in one transaction and
+// answers with the refreshed user row plus a toast.
+func (h *Handler) toggleUser(w http.ResponseWriter, r *http.Request, spec toggleSpec) error {
 	ctx := r.Context()
 	reqUser := auth.UserFromContext(ctx)
-	db := h.Store.DB()
 
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil {
 		return &handler.ValidationError{Message: "ungültige Benutzer-ID"}
 	}
-
-	if id == reqUser.ID {
+	if spec.action == "user.toggle_active" && id == reqUser.ID {
 		return &handler.ForbiddenError{Message: "Du kannst deinen eigenen Account nicht deaktivieren."}
 	}
 
-	if err := store.ToggleActive(ctx, db, id); err != nil {
-		return fmt.Errorf("toggle active: %w", err)
-	}
-
-	ub, err := store.GetUserWithBalance(ctx, db, id)
+	var ub *model.UserWithBalance
+	err = h.Store.WithTx(ctx, func(tx pgx.Tx) error {
+		u, err := store.LockUser(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if spec.rejectKiosk && u.IsKiosk {
+			return &handler.ForbiddenError{Message: "Diese Aktion ist für Kiosk-Benutzer nicht verfügbar."}
+		}
+		if err := spec.toggle(ctx, tx, id); err != nil {
+			return err
+		}
+		ub, err = store.GetUserWithBalance(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		return audit(ctx, tx, reqUser, spec.action, "user", id, map[string]any{
+			"email":     ub.Email,
+			"new_value": spec.value(ub),
+		})
+	})
 	if err != nil {
-		return fmt.Errorf("toggle active: fetch user: %w", err)
+		if errors.Is(err, store.ErrNotFound) {
+			return &handler.NotFoundError{Message: "Benutzer nicht gefunden"}
+		}
+		return fmt.Errorf("%s: %w", spec.action, err)
 	}
 
+	handler.Trigger(w, handler.EventCloseModal)
 	h.Renderer.Fragment(w, r, "user-row", userRowData(*ub, reqUser.ID))
 	h.Renderer.AppendOOB(w, "toast", map[string]string{
 		"Type":    "success",
-		"Message": fmt.Sprintf("Status für %s geändert.", ub.FullName),
+		"Message": spec.message(ub),
 	})
 	return nil
+}
+
+// ToggleActive handles POST /admin/users/{id}/toggle-active.
+func (h *Handler) ToggleActive(w http.ResponseWriter, r *http.Request) error {
+	return h.toggleUser(w, r, toggleSpec{
+		action:  "user.toggle_active",
+		toggle:  store.ToggleActive,
+		value:   func(ub *model.UserWithBalance) bool { return ub.IsActive },
+		message: func(ub *model.UserWithBalance) string { return fmt.Sprintf("Status für %s geändert.", ub.FullName) },
+	})
 }
 
 // ToggleSpendingLimit handles POST /admin/users/{id}/toggle-spending-limit.
 func (h *Handler) ToggleSpendingLimit(w http.ResponseWriter, r *http.Request) error {
-	ctx := r.Context()
-	reqUser := auth.UserFromContext(ctx)
-	db := h.Store.DB()
-
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		return &handler.ValidationError{Message: "ungültige Benutzer-ID"}
-	}
-
-	if err := rejectKioskTarget(ctx, db, id); err != nil {
-		return err
-	}
-
-	if err := store.ToggleSpendingLimit(ctx, db, id); err != nil {
-		return fmt.Errorf("toggle spending limit: %w", err)
-	}
-
-	ub, err := store.GetUserWithBalance(ctx, db, id)
-	if err != nil {
-		return fmt.Errorf("toggle spending limit: fetch user: %w", err)
-	}
-
-	h.Renderer.Fragment(w, r, "user-row", userRowData(*ub, reqUser.ID))
-	h.Renderer.AppendOOB(w, "toast", map[string]string{
-		"Type":    "success",
-		"Message": fmt.Sprintf("Ausgabelimit für %s geändert.", ub.FullName),
+	return h.toggleUser(w, r, toggleSpec{
+		action:      "user.toggle_spending_limit",
+		rejectKiosk: true,
+		toggle:      store.ToggleSpendingLimit,
+		value:       func(ub *model.UserWithBalance) bool { return ub.SpendingLimitDisabled },
+		message: func(ub *model.UserWithBalance) string {
+			return fmt.Sprintf("Ausgabelimit für %s geändert.", ub.FullName)
+		},
 	})
-	return nil
 }
 
 // ToggleBarteamer handles POST /admin/users/{id}/toggle-barteamer.
 func (h *Handler) ToggleBarteamer(w http.ResponseWriter, r *http.Request) error {
-	ctx := r.Context()
-	reqUser := auth.UserFromContext(ctx)
-	db := h.Store.DB()
-
-	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
-	if err != nil {
-		return &handler.ValidationError{Message: "ungültige Benutzer-ID"}
-	}
-
-	if err := rejectKioskTarget(ctx, db, id); err != nil {
-		return err
-	}
-
-	if err := store.ToggleBarteamer(ctx, db, id); err != nil {
-		return fmt.Errorf("toggle barteamer: %w", err)
-	}
-
-	ub, err := store.GetUserWithBalance(ctx, db, id)
-	if err != nil {
-		return fmt.Errorf("toggle barteamer: fetch user: %w", err)
-	}
-
-	h.Renderer.Fragment(w, r, "user-row", userRowData(*ub, reqUser.ID))
-	h.Renderer.AppendOOB(w, "toast", map[string]string{
-		"Type":    "success",
-		"Message": fmt.Sprintf("Status für %s geändert.", ub.FullName),
+	return h.toggleUser(w, r, toggleSpec{
+		action:      "user.toggle_barteamer",
+		rejectKiosk: true,
+		toggle:      store.ToggleBarteamer,
+		value:       func(ub *model.UserWithBalance) bool { return ub.IsBarteamer },
+		message:     func(ub *model.UserWithBalance) string { return fmt.Sprintf("Status für %s geändert.", ub.FullName) },
 	})
-	return nil
 }
 
 // ConfirmToggleModal handles GET /admin/users/{id}/confirm-toggle?action=...

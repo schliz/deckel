@@ -32,7 +32,7 @@
             {{if and (not .CancelledAt) (ne .Type "cancellation") (withinMinutes .CreatedAt $.Settings.CancellationMinutes)}}
                 {{if .CreatedByUserID}}
                     {{if eq (derefInt64 .CreatedByUserID) $.KioskUserID}}
-                    <button class="btn btn-error btn-xs mt-1"
+                    <button class="btn btn-error btn-sm mt-1"
                             hx-get="/kiosk/transactions/{{.ID}}/cancel"
                             hx-target="#modal">
                         Stornieren
@@ -45,7 +45,7 @@
     {{end}}
 </ul>
 {{else}}
-<div class="text-center opacity-50 py-8">Keine Buchungen vorhanden.</div>
+<div class="text-center opacity-70 py-8">Keine Buchungen vorhanden.</div>
 {{end}}
 </div>
 {{end}}

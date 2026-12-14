@@ -6,14 +6,56 @@ on:
   pull_request:
     branches: [master]
 
+# Least privilege by default; jobs that publish or release opt in below.
 permissions:
-  contents: write
-  packages: write
-  issues: write
-  pull-requests: write
+  contents: read
 
 jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: deckel
+          POSTGRES_PASSWORD: deckel
+          POSTGRES_DB: deckel_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U deckel -d deckel_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      DECKEL_TEST_DATABASE_URL: postgres://deckel:deckel@localhost:5432/deckel_test?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: go vet
+        run: go vet ./...
+
+      - name: go test
+        run: go test ./...
+
+      - name: golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: latest
+
+      - name: govulncheck
+        uses: golang/govulncheck-action@v1
+        with:
+          go-version-file: go.mod
+          go-package: ./...
+
   e2e:
+    needs: go
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -56,6 +98,9 @@ jobs:
     needs: e2e
     if: github.ref == 'refs/heads/master' && github.event_name == 'push'
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
 
@@ -85,6 +130,11 @@ jobs:
   release:
     needs: build-and-push
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      issues: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@v4
         with:

@@ -18,9 +18,9 @@ type StatsPageData struct {
 	TotalRevenue      int64
 	TotalDeposits     int64
 	TransactionCount  int
-	TopItemsByCount    []store.ItemStat
-	TopItemsByRevenue  []store.ItemStat
-	RevenueByCategory  []store.CategoryStat
+	TopItemsByCount   []store.ItemStat
+	TopItemsByRevenue []store.ItemStat
+	RevenueByCategory []store.CategoryStat
 	From              string
 	To                string
 	ActivePage        string
@@ -99,8 +99,8 @@ func (h *Handler) AdminStatsPage(w http.ResponseWriter, r *http.Request) error {
 		TotalDeposits:     totalDeposits,
 		TransactionCount:  txnCount,
 		TopItemsByCount:   topByCount,
-		TopItemsByRevenue:  topByRevenue,
-		RevenueByCategory:  revenueByCategory,
+		TopItemsByRevenue: topByRevenue,
+		RevenueByCategory: revenueByCategory,
 		From:              from.Format("2006-01-02"),
 		To:                to.Format("2006-01-02"),
 		ActivePage:        "admin-stats",

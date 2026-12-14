@@ -16,15 +16,7 @@ var ErrNotFound = errors.New("not found")
 // GetUserByEmail returns the user with the given email, or nil + ErrNotFound if missing.
 func GetUserByEmail(ctx context.Context, db DBTX, email string) (*model.User, error) {
 	var u model.User
-	err := db.QueryRow(ctx, `
-		SELECT id, email, full_name, given_name, family_name,
-		       is_barteamer, is_admin, is_kiosk, is_active, spending_limit_disabled,
-		       created_at, updated_at
-		FROM users WHERE email = $1`, email).Scan(
-		&u.ID, &u.Email, &u.FullName, &u.GivenName, &u.FamilyName,
-		&u.IsBarteamer, &u.IsAdmin, &u.IsKiosk, &u.IsActive, &u.SpendingLimitDisabled,
-		&u.CreatedAt, &u.UpdatedAt,
-	)
+	err := scanUser(db.QueryRow(ctx, `SELECT `+userColumns+` FROM users WHERE email = $1`, email), &u)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound
@@ -40,20 +32,14 @@ func GetUserByEmail(ctx context.Context, db DBTX, email string) (*model.User, er
 // ON CONFLICT so callers get the existing row back instead of an error.
 func CreateUser(ctx context.Context, db DBTX, u *model.User) (*model.User, error) {
 	var out model.User
-	err := db.QueryRow(ctx, `
+	err := scanUser(db.QueryRow(ctx, `
 		INSERT INTO users (email, full_name, given_name, family_name, is_barteamer, is_admin, is_kiosk, is_active, spending_limit_disabled)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT (email) DO UPDATE SET email = EXCLUDED.email
-		RETURNING id, email, full_name, given_name, family_name,
-		          is_barteamer, is_admin, is_kiosk, is_active, spending_limit_disabled,
-		          created_at, updated_at`,
+		RETURNING `+userColumns,
 		u.Email, u.FullName, u.GivenName, u.FamilyName,
 		u.IsBarteamer, u.IsAdmin, u.IsKiosk, u.IsActive, u.SpendingLimitDisabled,
-	).Scan(
-		&out.ID, &out.Email, &out.FullName, &out.GivenName, &out.FamilyName,
-		&out.IsBarteamer, &out.IsAdmin, &out.IsKiosk, &out.IsActive, &out.SpendingLimitDisabled,
-		&out.CreatedAt, &out.UpdatedAt,
-	)
+	), &out)
 	if err != nil {
 		return nil, fmt.Errorf("create user: %w", err)
 	}
@@ -74,35 +60,26 @@ func UpdateUserProfile(ctx context.Context, db DBTX, id int64, fullName, givenNa
 	return nil
 }
 
-// GetUserBalanceForUpdate returns the user's balance with a FOR UPDATE lock on the user row.
-// This must be called within a transaction to prevent concurrent balance modifications.
+// GetUserBalanceForUpdate returns the user's balance (carryover + stored
+// transaction balance) and takes a FOR UPDATE lock on the user row in the
+// same statement. It must be called within a transaction to prevent
+// concurrent balance modifications.
 func GetUserBalanceForUpdate(ctx context.Context, db DBTX, userID int64) (int64, error) {
-	// Lock the user row to prevent concurrent modifications.
-	_, err := db.Exec(ctx, `SELECT id FROM users WHERE id = $1 FOR UPDATE`, userID)
-	if err != nil {
-		return 0, fmt.Errorf("lock user row: %w", err)
-	}
-
 	var balance int64
-	err = db.QueryRow(ctx, `
-		SELECT u.balance_carryover + COALESCE((
-			SELECT SUM(amount) FROM transactions WHERE user_id = u.id
-		), 0)
-		FROM users u WHERE u.id = $1`, userID).Scan(&balance)
+	err := db.QueryRow(ctx, `
+		SELECT balance_carryover + tx_balance FROM users WHERE id = $1 FOR UPDATE`, userID).Scan(&balance)
 	if err != nil {
 		return 0, fmt.Errorf("get user balance for update: %w", err)
 	}
 	return balance, nil
 }
 
-// GetUserBalance returns the sum of all transaction amounts for the given user.
+// GetUserBalance returns the balance of the given user (balance_carryover +
+// the trigger-maintained tx_balance).
 func GetUserBalance(ctx context.Context, db DBTX, userID int64) (int64, error) {
 	var balance int64
 	err := db.QueryRow(ctx, `
-		SELECT u.balance_carryover + COALESCE((
-			SELECT SUM(amount) FROM transactions WHERE user_id = u.id
-		), 0)
-		FROM users u WHERE u.id = $1`, userID).Scan(&balance)
+		SELECT balance_carryover + tx_balance FROM users WHERE id = $1`, userID).Scan(&balance)
 	if err != nil {
 		return 0, fmt.Errorf("get user balance: %w", err)
 	}
@@ -112,20 +89,11 @@ func GetUserBalance(ctx context.Context, db DBTX, userID int64) (int64, error) {
 // GetUserRank returns the user's rank (1 = highest balance) and total active user count.
 func GetUserRank(ctx context.Context, db DBTX, userID int64) (rank int, total int, err error) {
 	err = db.QueryRow(ctx, `
-		SELECT COUNT(*) + 1 FROM (
-			SELECT u.id, u.balance_carryover + COALESCE(SUM(t.amount), 0) as balance
-			FROM users u
-			LEFT JOIN transactions t ON t.user_id = u.id
-			WHERE u.is_active = TRUE AND u.is_kiosk = FALSE
-			GROUP BY u.id
-			HAVING u.balance_carryover + COALESCE(SUM(t.amount), 0) > (
-				SELECT u2.balance_carryover + COALESCE((
-					SELECT SUM(amount) FROM transactions WHERE user_id = u2.id
-				), 0)
-				FROM users u2
-				WHERE u2.id = $1
-			)
-		) as higher`, userID).Scan(&rank)
+		SELECT COUNT(*) + 1 FROM users u
+		WHERE u.is_active = TRUE AND u.is_kiosk = FALSE
+		  AND u.balance_carryover + u.tx_balance > (
+			SELECT u2.balance_carryover + u2.tx_balance FROM users u2 WHERE u2.id = $1
+		)`, userID).Scan(&rank)
 	if err != nil {
 		return 0, 0, fmt.Errorf("get user rank: %w", err)
 	}
@@ -143,13 +111,8 @@ func GetUserRank(ctx context.Context, db DBTX, userID int64) (rank int, total in
 func GetAllBalancesSum(ctx context.Context, db DBTX) (int64, error) {
 	var sum int64
 	err := db.QueryRow(ctx, `
-		SELECT COALESCE(SUM(sub.balance), 0) FROM (
-			SELECT u.balance_carryover + COALESCE(SUM(t.amount), 0) as balance
-			FROM users u
-			LEFT JOIN transactions t ON t.user_id = u.id
-			WHERE u.is_active = TRUE AND u.is_kiosk = FALSE
-			GROUP BY u.id
-		) sub`).Scan(&sum)
+		SELECT COALESCE(SUM(balance_carryover + tx_balance), 0)
+		FROM users WHERE is_active = TRUE AND is_kiosk = FALSE`).Scan(&sum)
 	if err != nil {
 		return 0, fmt.Errorf("get all balances sum: %w", err)
 	}
@@ -160,21 +123,32 @@ func GetAllBalancesSum(ctx context.Context, db DBTX) (int64, error) {
 func GetNegativeBalancesSum(ctx context.Context, db DBTX) (int64, error) {
 	var sum int64
 	err := db.QueryRow(ctx, `
-		SELECT COALESCE(SUM(sub.balance), 0) FROM (
-			SELECT u.balance_carryover + COALESCE(SUM(t.amount), 0) as balance
-			FROM users u
-			LEFT JOIN transactions t ON t.user_id = u.id
-			WHERE u.is_active = TRUE AND u.is_kiosk = FALSE
-			GROUP BY u.id
-			HAVING u.balance_carryover + COALESCE(SUM(t.amount), 0) < 0
-		) sub`).Scan(&sum)
+		SELECT COALESCE(SUM(balance_carryover + tx_balance), 0)
+		FROM users
+		WHERE is_active = TRUE AND is_kiosk = FALSE AND balance_carryover + tx_balance < 0`).Scan(&sum)
 	if err != nil {
 		return 0, fmt.Errorf("get negative balances sum: %w", err)
 	}
 	return sum, nil
 }
 
-// ListUsersWithBalance returns a paginated list of users with their computed balance,
+// collectUsersWithBalance drains rows of userColumnsU + balance.
+func collectUsersWithBalance(rows pgx.Rows) ([]model.UserWithBalance, error) {
+	var users []model.UserWithBalance
+	for rows.Next() {
+		var ub model.UserWithBalance
+		if err := scanUserWithBalance(rows, &ub, false); err != nil {
+			return nil, fmt.Errorf("scan user with balance: %w", err)
+		}
+		users = append(users, ub)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate users with balance: %w", err)
+	}
+	return users, nil
+}
+
+// ListUsersWithBalance returns a paginated list of users with their balance,
 // sorted by balance ascending. It also returns the total count of users.
 func ListUsersWithBalance(ctx context.Context, db DBTX, limit, offset int) ([]model.UserWithBalance, int, error) {
 	var total int
@@ -184,75 +158,35 @@ func ListUsersWithBalance(ctx context.Context, db DBTX, limit, offset int) ([]mo
 	}
 
 	rows, err := db.Query(ctx, `
-		SELECT u.id, u.email, u.full_name, u.given_name, u.family_name,
-		       u.is_barteamer, u.is_admin, u.is_kiosk, u.is_active, u.spending_limit_disabled,
-		       u.created_at, u.updated_at,
-		       u.balance_carryover + COALESCE(SUM(t.amount), 0) AS balance
+		SELECT `+userColumnsU+`, `+userBalanceExpr+` AS balance
 		FROM users u
-		LEFT JOIN transactions t ON t.user_id = u.id
-		GROUP BY u.id
-		ORDER BY balance ASC
+		ORDER BY balance ASC, u.id ASC
 		LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list users with balance: %w", err)
 	}
 	defer rows.Close()
 
-	var users []model.UserWithBalance
-	for rows.Next() {
-		var ub model.UserWithBalance
-		if err := rows.Scan(
-			&ub.ID, &ub.Email, &ub.FullName, &ub.GivenName, &ub.FamilyName,
-			&ub.IsBarteamer, &ub.IsAdmin, &ub.IsKiosk, &ub.IsActive, &ub.SpendingLimitDisabled,
-			&ub.CreatedAt, &ub.UpdatedAt,
-			&ub.Balance,
-		); err != nil {
-			return nil, 0, fmt.Errorf("scan user with balance: %w", err)
-		}
-		users = append(users, ub)
+	users, err := collectUsersWithBalance(rows)
+	if err != nil {
+		return nil, 0, err
 	}
-	if err := rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("iterate users with balance: %w", err)
-	}
-
 	return users, total, nil
 }
 
-// ListActiveUsersWithBalance returns all active users with their computed balance.
+// ListActiveUsersWithBalance returns all active, non-kiosk users with their balance.
 func ListActiveUsersWithBalance(ctx context.Context, db DBTX) ([]model.UserWithBalance, error) {
 	rows, err := db.Query(ctx, `
-		SELECT u.id, u.email, u.full_name, u.given_name, u.family_name,
-		       u.is_barteamer, u.is_admin, u.is_kiosk, u.is_active, u.spending_limit_disabled,
-		       u.created_at, u.updated_at,
-		       u.balance_carryover + COALESCE(SUM(t.amount), 0) AS balance
+		SELECT `+userColumnsU+`, `+userBalanceExpr+` AS balance
 		FROM users u
-		LEFT JOIN transactions t ON t.user_id = u.id
 		WHERE u.is_active = TRUE AND u.is_kiosk = FALSE
-		GROUP BY u.id
-		ORDER BY u.full_name ASC`)
+		ORDER BY u.full_name ASC, u.id ASC`)
 	if err != nil {
 		return nil, fmt.Errorf("list active users with balance: %w", err)
 	}
 	defer rows.Close()
 
-	var users []model.UserWithBalance
-	for rows.Next() {
-		var ub model.UserWithBalance
-		if err := rows.Scan(
-			&ub.ID, &ub.Email, &ub.FullName, &ub.GivenName, &ub.FamilyName,
-			&ub.IsBarteamer, &ub.IsAdmin, &ub.IsKiosk, &ub.IsActive, &ub.SpendingLimitDisabled,
-			&ub.CreatedAt, &ub.UpdatedAt,
-			&ub.Balance,
-		); err != nil {
-			return nil, fmt.Errorf("scan active user with balance: %w", err)
-		}
-		users = append(users, ub)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate active users with balance: %w", err)
-	}
-
-	return users, nil
+	return collectUsersWithBalance(rows)
 }
 
 // ToggleBarteamer flips the is_barteamer flag for the given user.
@@ -332,25 +266,13 @@ func DeleteUser(ctx context.Context, db DBTX, id int64) error {
 	return nil
 }
 
-// GetUserWithBalance returns a single user with their computed balance.
+// GetUserWithBalance returns a single user with their balance and carryover.
 func GetUserWithBalance(ctx context.Context, db DBTX, id int64) (*model.UserWithBalance, error) {
 	var ub model.UserWithBalance
-	err := db.QueryRow(ctx, `
-		SELECT u.id, u.email, u.full_name, u.given_name, u.family_name,
-		       u.is_barteamer, u.is_admin, u.is_kiosk, u.is_active, u.spending_limit_disabled,
-		       u.created_at, u.updated_at,
-		       u.balance_carryover + COALESCE(SUM(t.amount), 0) AS balance,
-		       u.balance_carryover
+	err := scanUserWithBalance(db.QueryRow(ctx, `
+		SELECT `+userColumnsU+`, `+userBalanceExpr+` AS balance, u.balance_carryover
 		FROM users u
-		LEFT JOIN transactions t ON t.user_id = u.id
-		WHERE u.id = $1
-		GROUP BY u.id`, id).Scan(
-		&ub.ID, &ub.Email, &ub.FullName, &ub.GivenName, &ub.FamilyName,
-		&ub.IsBarteamer, &ub.IsAdmin, &ub.IsKiosk, &ub.IsActive, &ub.SpendingLimitDisabled,
-		&ub.CreatedAt, &ub.UpdatedAt,
-		&ub.Balance,
-		&ub.BalanceCarryover,
-	)
+		WHERE u.id = $1`, id), &ub, true)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrNotFound

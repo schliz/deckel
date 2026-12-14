@@ -11,3 +11,6 @@ coverage/
 coverage.out
 /server
 .github/
+/deckel
+static/css/styles.css
+static/css/styles.*.css

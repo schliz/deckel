@@ -7,10 +7,10 @@ package member
 import (
 	"fmt"
 	"net/http"
-	"strconv"
 
 	"github.com/schliz/deckel/internal/auth"
 	"github.com/schliz/deckel/internal/handler"
+	"github.com/schliz/deckel/internal/ledger"
 	"github.com/schliz/deckel/internal/middleware"
 	"github.com/schliz/deckel/internal/model"
 	"github.com/schliz/deckel/internal/store"
@@ -44,32 +44,13 @@ func (h *Handler) TransactionHistory(w http.ResponseWriter, r *http.Request) err
 		return fmt.Errorf("transaction history: get settings: %w", err)
 	}
 
-	// Read page query param (default 1).
-	page := 1
-	if p := r.URL.Query().Get("page"); p != "" {
-		if parsed, err := strconv.Atoi(p); err == nil && parsed > 0 {
-			page = parsed
-		}
-	}
-
-	limit := settings.PaginationSize
-	offset := (page - 1) * limit
-
 	// Fetch paginated transactions for the current user.
-	txns, total, err := store.ListTransactionsByUser(ctx, db, user.ID, limit, offset)
+	txns, paging, err := handler.ListPage(settings.PaginationSize, handler.PageParam(r),
+		func(limit, offset int) ([]model.Transaction, int, error) {
+			return store.ListTransactionsByUser(ctx, db, user.ID, limit, offset)
+		})
 	if err != nil {
 		return fmt.Errorf("transaction history: list transactions: %w", err)
-	}
-
-	// Compute total pages.
-	totalPages := 0
-	if total > 0 {
-		totalPages = (total + limit - 1) / limit
-	}
-
-	// Clamp page to valid range.
-	if page > totalPages && totalPages > 0 {
-		page = totalPages
 	}
 
 	// Fetch the synthetic "Anfangsbestand" (initial balance) carried over
@@ -78,13 +59,9 @@ func (h *Handler) TransactionHistory(w http.ResponseWriter, r *http.Request) err
 	if err != nil {
 		return fmt.Errorf("transaction history: get balance carryover: %w", err)
 	}
-	showCarryover := carryover != 0 && (totalPages == 0 || page >= totalPages)
 
 	// Determine if user is blocked (at or below hard spending limit).
-	isBlocked := false
-	if settings.HardLimitEnabled && user != nil && !user.SpendingLimitDisabled {
-		isBlocked = user.Balance <= -settings.HardSpendingLimit
-	}
+	isBlocked := user != nil && ledger.IsBlocked(settings, user.SpendingLimitDisabled, user.Balance)
 
 	data := TransactionHistoryData{
 		User:                user,
@@ -93,12 +70,12 @@ func (h *Handler) TransactionHistory(w http.ResponseWriter, r *http.Request) err
 		CSRFToken:           middleware.CSRFTokenFromContext(ctx),
 		ActivePage:          "transactions",
 		CancellationMinutes: settings.CancellationMinutes,
-		Page:                page,
-		TotalPages:          totalPages,
+		Page:                paging.Page,
+		TotalPages:          paging.TotalPages,
 		LowBalanceWarning:   handler.IsLowBalance(user, settings),
 		IsBlocked:           isBlocked,
 		BalanceCarryover:    carryover,
-		ShowCarryover:       showCarryover,
+		ShowCarryover:       paging.ShowCarryover(carryover),
 	}
 
 	if handler.IsHTMX(r) {
